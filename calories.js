@@ -1,4 +1,5 @@
 // Calories tab: the day's ring and macros, the meal list, the 14-day chart and the maintenance card.
+// The week-in-review card is weekly.js.
 import { foodUrl, foodRef } from './usda.js';
 import { AMDR, macroRanges } from './metabolism.js';
 import { targetsFor } from './targets.js';

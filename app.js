@@ -7,6 +7,7 @@ import { initWeight } from './weight.js';
 import { initBodyFat, currentBodyFat } from './bodyfat.js';
 import { initLifting } from './lifting.js';
 import { initCalories, dayDoc, dayTotals } from './calories.js';
+import { initWeekly } from './weekly.js';
 import { initProfile } from './profile.js';
 import { initTargets } from './targets.js';
 import { initAccuracySettings } from './accuracy.js';
@@ -22,7 +23,7 @@ const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); r
 const todayISO = () => iso(new Date());
 
 const state = { date: todayISO(), store: null, tab: initialTab() };
-let analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, targets = null, accuracy = null, toastTimer = null;
+let weekly = null, analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, targets = null, accuracy = null, toastTimer = null;
 let renderQueued = false, pendingRender = false;
 
 function initialTab() {
@@ -63,7 +64,7 @@ const isTyping = el => !!el?.matches?.('input:not([type="radio"]):not([type="che
 function renderActive() {
   renderDate();
   renderAppearance();
-  if (state.tab === 'calories') calories?.render();
+  if (state.tab === 'calories') { calories?.render(); weekly?.render(); }
   else if (state.tab === 'weight') { weight?.render(); bodyfat?.render(); }
   else if (state.tab === 'lifting') lifting?.render();
   else { profile?.render(); targets?.render(); accuracy?.render(); }
@@ -175,6 +176,7 @@ async function boot() {
   bodyfat = initBodyFat(base);
   lifting = initLifting({ ...base, date: () => state.date, setDate });
   calories = initCalories({ ...base, date: () => state.date, setDate, measured: () => weight.measured(), goTo: setTab });
+  weekly = initWeekly(base);
   initPlatformSettings({ ...base, onRestore: () => { if (state.store?.profile) profile.fill(state.store.profile); renderActive(); } });
 
   document.addEventListener('click', e => {

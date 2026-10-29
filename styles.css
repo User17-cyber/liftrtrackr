@@ -480,7 +480,7 @@ body[data-quick] #actionbar { display: none !important; }
 
 /* Training calendar */
 .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; }
-#cal-title { font-weight: 700; text-align: center; }
+#cal-title, .week-title { font-weight: 700; text-align: center; }
 .cal-week { display: grid; gap: 6px; }
 .cal-day { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); align-items: start; gap: 10px; width: 100%; padding: 10px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }

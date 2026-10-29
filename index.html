@@ -115,6 +115,15 @@
           </div>
         </div>
         <div class="stack">
+          <div class="card" id="week">
+            <div class="card-head"><h2>Week in review</h2></div>
+            <div class="cal-nav">
+              <button id="week-prev" class="icon-btn" type="button" aria-label="Earlier week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+              <span id="week-title" class="week-title" aria-live="polite"></span>
+              <button id="week-next" class="icon-btn" type="button" aria-label="Later week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+            </div>
+            <div id="week-out"></div>
+          </div>
           <div class="card" id="history">
             <div class="card-head"><h2>Last 14 days</h2><span class="muted">tap a day</span></div>
             <div id="history-chart" class="chart"></div>
