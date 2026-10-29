@@ -11,14 +11,14 @@ export const canSearchWeb = () => getWebLookup();
 
 // buildPrompt({tools, web, submit, branded}) returns the instruction text for these capabilities.
 // imageBlobs are the meal photos in order (the prompt says what each shows).
-export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, signal, onStep, thorough = false }) {
+export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, extraTools = [], signal, onStep, thorough = false }) {
   const apiKey = getApiKey();
   if (!apiKey) throw { code: 'no_key' };
   if (navigator.onLine === false) throw { code: 'offline' };
   const images = await Promise.all(imageBlobs.map(blobToBase64));
   return callApi({
     apiKey, model: getModel(), images, signal, onStep, web: getWebLookup(), effort: thorough ? 'high' : 'medium',
-    tools: [search, brandedTool({ apiKey: getFdcKey(), onStep })],
+    tools: [search, ...extraTools, brandedTool({ apiKey: getFdcKey(), onStep })],
     prompt: web => buildPrompt({ tools: true, web, submit: true, branded: true }),
   });
 }

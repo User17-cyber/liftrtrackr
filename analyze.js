@@ -1,11 +1,11 @@
 // Photo → foods. Claude identifies each food and searches the bundled food tables with a page tool;
 // the page computes every nutrient value. platform.js decides how Claude is reached: the viewer's own
 // Claude plan on claude.ai, or the API key saved on this device in the installed app.
-import { getFood, search, getPortions, nutrientsFor, sumNutrients, datasetName } from './usda.js';
+import { getFood, search, searchPackaged, loadPackaged, getPortions, nutrientsFor, sumNutrients, datasetName, tokens } from './usda.js';
 import { itemNutrients, itemHtml, macroLine, totalsHtml, addonsHtml, warningsHtml } from './meal-view.js';
 import { promptContext, personalContext, accuracyPrefs, applyCalibration, recordCorrections, mergeEstimates } from './accuracy.js';
 import { analyzeMeal, canSearchWeb, kind } from './platform.js';
-import { buildPrompt, buildLookupPrompt, buildRefinePrompt, searchTool, normalize, customNutrients, applyStated, statedCalories } from './food-ai.js';
+import { buildPrompt, buildLookupPrompt, buildRefinePrompt, searchTool, packagedTools, normalize, customNutrients, applyStated, statedCalories } from './food-ai.js';
 import { describeMeal, mergeRefined } from './refine.js';
 import { initQuickAdd } from './quick-add.js';
 import { initPhotos, getPhotos, clearPhotos, renderPhotos } from './photos.js';
@@ -144,7 +144,7 @@ async function analyze() {
     const roles = shots.map(p => p.role), context = [promptContext(store), personalContext(store)].filter(Boolean).join('\n');
     const pass = (n, onStep) => analyzeMeal({
       buildPrompt: caps => buildPrompt(note, roles, caps, context), imageBlobs: shots.map(p => p.blob),
-      search: searchTool(onStep), signal: ctl.signal, onStep, thorough, pass: n,
+      search: searchTool(onStep), extraTools: packagedTools(onStep), signal: ctl.signal, onStep, thorough, pass: n,
     });
     // Thorough: two independent estimates, combined (see mergeEstimates).
     const outs = await Promise.all(thorough ? [pass(1, addStep), pass(2, step => addStep(`Second look: ${step}`))] : [pass(1, addStep)]);
@@ -183,7 +183,7 @@ async function refine(correction) {
     const current = describeMeal(result.items, itemNutrients);
     const out = await analyzeMeal({
       buildPrompt: caps => buildRefinePrompt({ correction, note: result.note, roles: shots.map(p => p.role), current, context }, caps),
-      imageBlobs: shots.map(p => p.blob), search: searchTool(addStep), signal: ctl.signal, onStep: addStep,
+      imageBlobs: shots.map(p => p.blob), search: searchTool(addStep), extraTools: packagedTools(addStep), signal: ctl.signal, onStep: addStep,
       thorough: !!accuracyPrefs(store).thorough, pass: 2,
     });
     const r = mergeRefined(result.items, out.reply, store, correction);
@@ -306,9 +306,14 @@ function refreshRow(row) {
   renderBar();
 }
 
+// Packaged products matching the box, filled in when the packaged table has loaded (see openFinder).
+let packagedHits = { q: '', hits: [] };
+
 function finderList(q) {
   if (!q.trim()) return '<li><span class="muted">Type a food or a brand, such as “grilled salmon” or “Chobani vanilla yogurt”.</span></li>';
-  const hits = search(q, 12);
+  const pk = packagedHits.q === q ? packagedHits.hits : [];
+  // A query that leads with a brand ("clif bar …") lists that brand's products first.
+  const hits = pk.length && tokens(pk[0].desc)[0] === tokens(q)[0] ? [...pk, ...search(q, 8)] : [...search(q, 12), ...pk];
   // Brand names and restaurant items are rarely in the food tables: offer a lookup either way.
   const lookup = `<li><button type="button" class="lookup-btn" data-lookup="1"><span>${canSearchWeb() ? 'Look up' : 'Ask Claude for'} “${esc(q.trim().slice(0, 60))}”${canSearchWeb() ? ' online' : ''}</span><span class="k">${canSearchWeb() ? 'web' : kind === 'claude' ? 'unverified' : 'no web'}</span></button></li>`;
   const rows = hits.map(f => `<li><button type="button" data-fdc="${esc(f.id)}"><span>${esc(f.desc)} <span class="src">${esc(datasetName(f))}</span></span><span class="k">${fmt(f.per100.kcal)} kcal/100 g</span></button></li>`).join('');
@@ -323,7 +328,7 @@ async function lookupFood(btn, row) {
   if (!q || !li) return;
   li.innerHTML = `<span class="lookup-wait"><span class="spinner" aria-hidden="true"></span>${canSearchWeb() ? 'Searching the web…' : 'Asking Claude…'}</span>`;
   try {
-    const { reply } = await analyzeMeal({ buildPrompt: caps => buildLookupPrompt(q, caps), imageBlobs: [], search: searchTool(), signal: new AbortController().signal });
+    const { reply } = await analyzeMeal({ buildPrompt: caps => buildLookupPrompt(q, caps), imageBlobs: [], search: searchTool(), extraTools: packagedTools(), signal: new AbortController().signal });
     let item = normalize({ title: q, items: Array.isArray(reply?.items) ? reply.items.slice(0, 1) : [] }).items[0];
     const fromQuery = statedCalories(q);
     if (item && fromQuery != null && item.custom?.origin !== 'stated') item = applyStated(item, { kcal: fromQuery });
@@ -346,6 +351,22 @@ function openFinder(slot, q) {
   if (!slot) return;
   slot.innerHTML = `<div class="finder"><input type="search" class="finder-q" value="${esc(q)}" placeholder="Search foods" aria-label="Search foods" enterkeyhint="search"><ul class="finder-list">${finderList(q)}</ul></div>`;
   slot.querySelector('.finder-q').focus({ preventScroll: true });
+  loadPackaged().catch(() => {});
+  addPackaged(slot.querySelector('.finder-list'), q);
+}
+
+// Packaged products come from a larger table that loads on first use; their matches join the list
+// when it's ready, a moment after typing pauses.
+let packagedTimer = null;
+function addPackaged(list, q) {
+  clearTimeout(packagedTimer);
+  if (!q.trim()) return;
+  packagedTimer = setTimeout(async () => {
+    try {
+      const hits = await searchPackaged(q, 5);
+      if (list.isConnected && list.closest('.finder').querySelector('.finder-q').value === q) { packagedHits = { q, hits }; list.innerHTML = finderList(q); }
+    } catch { /* the table didn't load: database matches only */ }
+  }, 250);
 }
 
 function wireResult() {
@@ -370,7 +391,11 @@ function wireResult() {
         $('r-totals').innerHTML = totalsHtml(result);
         renderBar();
       }
-    } else if (t.classList.contains('finder-q')) t.closest('.finder').querySelector('.finder-list').innerHTML = finderList(t.value);
+    } else if (t.classList.contains('finder-q')) {
+      const list = t.closest('.finder').querySelector('.finder-list');
+      list.innerHTML = finderList(t.value);
+      addPackaged(list, t.value);
+    }
   });
   el.addEventListener('submit', e => {
     if (e.target.id !== 'r-refine') return;

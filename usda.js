@@ -1,8 +1,11 @@
-// Food composition lookup. Two bundled tables, both per 100 g edible portion (energy in kcal, nutrients
+// Food composition lookup. Bundled tables, all per 100 g edible portion (energy in kcal, nutrients
 // in g, sodium in mg, carbohydrate as total carbohydrate):
 //   usda-foods.json  USDA FoodData Central SR Legacy and FNDDS 2021–2023 (ids are FDC numbers)
 //   more-foods.json  USDA Foundation Foods 2026, Canadian Nutrient File 2026, UK CoFID 2021,
 //                    French Ciqual 2025 and Australian AFCD Release 3 (built by scripts/build_more_foods.py)
+//   world-foods.json Norwegian, Swedish, Swiss and Japanese national tables (scripts/build_world_foods.py)
+//   packaged-foods.json  The most-scanned packaged foods from Open Food Facts, with label servings
+//                    (scripts/build_packaged_foods.py). Loaded only when a packaged product is looked up.
 // The installed app can also add USDA Branded Foods it looks up live (see branded.js).
 
 export const DATASETS = [
@@ -14,12 +17,18 @@ export const DATASETS = [
   { name: 'France Ciqual', region: 'france' },
   { name: 'Australia AFCD', region: 'australia', home: 'https://www.foodstandards.gov.au/science-data/food-nutrient-databases/afcd/search' },
   { name: 'USDA Branded', region: 'branded' },
+  { name: 'Norway Matvaretabellen', region: 'norway', home: 'https://www.matvaretabellen.no/en/' },
+  { name: 'Sweden Livsmedelsverket', region: 'sweden', home: 'https://soknaringsinnehall.livsmedelsverket.se/' },
+  { name: 'Swiss FCDB', region: 'switzerland', home: 'https://naehrwertdaten.ch/en/' },
+  { name: 'Japan MEXT', region: 'japan', home: 'https://www.mext.go.jp/en/policy/science_technology/policy/title01/detail01/1374030.htm' },
+  { name: 'Open Food Facts', region: 'packaged' },
 ];
-export const REGIONS = ['usda', 'canada', 'uk', 'france', 'australia'];
+export const REGIONS = ['usda', 'canada', 'uk', 'france', 'australia', 'norway', 'sweden', 'switzerland', 'japan'];
 export const NUTRIENTS = ['kcal', 'protein', 'fat', 'carb', 'fiber', 'sugar', 'sodium', 'satfat'];
 
 const STOP = new Set(['and', 'or', 'with', 'the', 'a', 'an', 'of', 'in', 'on', 'to', 'for', 'ns', 'as', 'nfs', 'from', 'made']);
 let foods = [];
+let packaged = [], packagedP = null;
 const byId = new Map();
 const portionTable = {};
 
@@ -47,10 +56,10 @@ async function table(url) {
   return res.json();
 }
 
-// Loads both tables. The USDA one is required; the international one is added when it loads.
+// Loads the generic tables. The USDA one is required; the international ones are added when they load.
 export async function loadFoods() {
-  const [usda, more] = await Promise.all([table('usda-foods.json'), table('more-foods.json').catch(() => null)]);
-  for (const data of [usda, more]) {
+  const [usda, more, world] = await Promise.all([table('usda-foods.json'), table('more-foods.json').catch(() => null), table('world-foods.json').catch(() => null)]);
+  for (const data of [usda, more, world]) {
     if (!data) continue;
     Object.assign(portionTable, data.portions || {});
     for (const f of data.foods.map(toFood)) { foods.push(f); byId.set(f.id, f); }
@@ -68,6 +77,30 @@ export function addFoods(list) {
   }
 }
 
+// Packaged foods (Open Food Facts) are a large file, fetched the first time a packaged product is looked up.
+export function loadPackaged() {
+  packagedP ||= table('packaged-foods.json').then(data => {
+    Object.assign(portionTable, data.portions || {});
+    packaged = data.foods.map(toFood);
+    for (const f of packaged) byId.set(f.id, f);
+    return packaged.length;
+  }).catch(e => { packagedP = null; throw e; });
+  return packagedP;
+}
+
+// A product by the digits of its barcode: UPC-A, EAN-13 and EAN-8, with or without leading zeros.
+export async function findBarcode(digits) {
+  await loadPackaged();
+  const d = String(digits || '').replace(/\D/g, '');
+  if (d.length < 8 || d.length > 14) return null;
+  const bare = d.replace(/^0+/, '');
+  for (const c of [d, bare, bare.padStart(12, '0'), bare.padStart(13, '0'), bare.padStart(14, '0')]) {
+    const f = byId.get(`off:${c}`);
+    if (f) return f;
+  }
+  return null;
+}
+
 export const foodCount = () => foods.length;
 // USDA ids are numbers (they may arrive as text); the other tables use prefixed text ids such as "uk:11-989".
 export const getFood = id => (id == null || id === '' ? null : byId.get(/^\d+$/.test(String(id)) ? Number(id) : String(id)) || null);
@@ -80,6 +113,7 @@ export function foodUrl(food) {
   if (!d) return null;
   if (d.region === 'usda' || d.region === 'branded') return fdcUrl(food.id);
   if (d.region === 'france') return `https://ciqual.anses.fr/#/aliments/${String(food.id).replace(/^fr:/, '')}`;
+  if (d.region === 'packaged') return `https://world.openfoodfacts.org/product/${String(food.id).replace(/^off:/, '')}`;
   return d.home;
 }
 
@@ -109,15 +143,29 @@ export function sumNutrients(list) {
 
 // Ranked keyword search. Each query word must match a description word exactly or by prefix; matches
 // near the start of the description (where tables name the food) score higher. `region` limits the
-// search to one country's tables. On a tie, USDA entries come first.
+// search to one country's tables. On a tie, USDA entries come first. Packaged products are searched
+// separately (searchPackaged), so a generic food never matches one brand's product.
 export function search(query, limit = 8, region = null) {
+  return rank(foods, query, limit, f => {
+    const reg = DATASETS[f.src]?.region;
+    return reg !== 'branded' && (!region || reg === region);
+  });
+}
+
+// Packaged products by brand and name (loads the table first).
+export async function searchPackaged(query, limit = 8) {
+  await loadPackaged();
+  return rank(packaged, query, limit, () => true);
+}
+
+function rank(list, query, limit, keep) {
   const q = tokens(query).slice(0, 8);
   if (!q.length) return [];
   const need = q.length <= 2 ? 1 : Math.ceil(q.length * 0.6);
   const scored = [];
-  for (const f of foods) {
+  for (const f of list) {
+    if (!keep(f)) continue;
     const reg = DATASETS[f.src]?.region;
-    if (reg === 'branded' || (region && reg !== region)) continue;
     let score = 0, matched = 0;
     for (const qt of q) {
       let best = 0;

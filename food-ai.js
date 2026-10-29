@@ -1,9 +1,10 @@
 // What Claude is asked, and how its answer becomes loggable items. Foods resolve to an entry in one of
-// the food composition databases (food_id): the bundled USDA, Canadian, UK, French and Australian tables,
-// or, in the installed app, USDA Branded Foods looked up live. Foods none of them carry, such as most
+// the food composition databases (food_id): the bundled USDA, Canadian, UK, French, Australian, Norwegian,
+// Swedish, Swiss and Japanese tables, packaged products from Open Food Facts (by barcode or name), or,
+// in the installed app, USDA Branded Foods looked up live. Foods none of them carry, such as most
 // restaurant items, carry their own per-100 g values plus where they came from: a web page (cited), the
 // package label in the photo, or Claude's knowledge of the published label (marked unverified).
-import { getFood, search, getPortions, datasetName, foodUrl, REGIONS } from './usda.js';
+import { getFood, search, searchPackaged, findBarcode, getPortions, datasetName, foodUrl, REGIONS } from './usda.js';
 import { resolveAddons } from './accuracy.js';
 
 const clampG = g => Math.min(3000, Math.max(1, Math.round(g)));
@@ -35,10 +36,13 @@ const READ_FIRST = [
 function sourceRules({ tools, web, branded }) {
   return [
     tools
-      ? '- Generic foods and dishes: call search_foods with a short plain query such as "chicken thigh roasted" or "rice white cooked" (several at once is fine; retry other wording once if results are poor). It searches USDA FoodData Central (FNDDS entries describe foods as eaten; SR Legacy and Foundation entries are single ingredients) plus the Canadian, UK, French and Australian national food tables, which carry regional foods and dishes USDA lacks (pass database "uk", "canada", "france" or "australia" to search one). Match form and cooking method. Use source "database" with that result\'s id as food_id.'
+      ? '- Generic foods and dishes: call search_foods with a short plain query such as "chicken thigh roasted" or "rice white cooked" (several at once is fine; retry other wording once if results are poor). It searches USDA FoodData Central (FNDDS entries describe foods as eaten; SR Legacy and Foundation entries are single ingredients) plus the Canadian, UK, French, Australian, Norwegian, Swedish, Swiss and Japanese national food tables, which carry regional foods and dishes USDA lacks (pass database "uk", "canada", "france", "australia", "norway", "sweden", "switzerland" or "japan" to search one; use "japan" for Japanese dishes such as onigiri, miso soup or tonkatsu). Match form and cooking method. Use source "database" with that result\'s id as food_id.'
       : '- Generic foods and dishes: use source "database", food_id null, and a short plain query such as "chicken thigh roasted".',
+    tools ? '- Results from different databases for the same food can differ. For calorie-dense foods (oils, butter, cheese, nuts, fried foods, pastries, sauces), compare two or three matches: choose the one whose description matches the preparation, and if they differ by more than about 25% and you can\'t tell which fits, take the middle one and lower confidence.' : '',
     '- Branded, packaged or restaurant foods (a brand is visible or named), and foods no database search matches reasonably:',
+    tools ? '  * If a barcode\'s digits are readable in the photo, call lookup_barcode with them first: it returns that exact product\'s label values from Open Food Facts. Use source "database" with its id as food_id.' : '',
     '  * If the package\'s Nutrition Facts label is readable in the photo, read the values from it (source "label").',
+    tools ? '  * Otherwise, for packaged products, call search_packaged with the brand and product name (and flavor or size): it searches the most-scanned packaged foods sold in the US, Canada, UK, Ireland, Australia and New Zealand, with their label serving weights. Use source "database" with that result\'s id as food_id when one is clearly the same product.' : '',
     branded ? '  * Otherwise, for US packaged products, call search_branded with the brand and product name: it returns manufacturer-submitted labels from USDA Branded Foods. Use source "database" with that result\'s id as food_id when one matches the product.' : '',
     web
       ? '  * Otherwise use web_search to find the official nutrition facts: the brand\'s or restaurant\'s own site first, then reputable nutrition databases. Use web_fetch to read a page when snippets lack the numbers. Use source "web" and give source_url and source_title for the page the numbers came from.'
@@ -119,17 +123,22 @@ export function buildLookupPrompt(query, caps) {
   ].join('\n\n');
 }
 
-const REGION_NAMES = { usda: 'USDA', canada: 'Canadian', uk: 'UK', france: 'French', australia: 'Australian' };
+const REGION_NAMES = { usda: 'USDA', canada: 'Canadian', uk: 'UK', france: 'French', australia: 'Australian', norway: 'Norwegian', sweden: 'Swedish', switzerland: 'Swiss', japan: 'Japanese' };
+const asResult = f => ({
+  id: String(f.id), description: f.desc, database: datasetName(f),
+  per100g: { kcal: f.per100.kcal, protein_g: f.per100.protein, carbs_g: f.per100.carb, fat_g: f.per100.fat },
+  portions: getPortions(f.id).slice(0, 4).map(p => `${p.label} = ${p.g} g`),
+});
 
 export function searchTool(onStep) {
   return {
     name: 'search_foods',
-    description: 'Search the national food composition databases bundled with this app: USDA FoodData Central (SR Legacy, FNDDS 2021-2023, Foundation Foods 2026), Canadian Nutrient File 2026, UK CoFID 2021, French Ciqual 2025 and Australian AFCD Release 3. Names are in English. Returns up to 8 matches with id, description, database, kcal and grams of protein, total carbohydrate and fat per 100 g, and common portion weights in grams.',
+    description: 'Search the national food composition databases bundled with this app: USDA FoodData Central (SR Legacy, FNDDS 2021-2023, Foundation Foods 2026), Canadian Nutrient File 2026, UK CoFID 2021, French Ciqual 2025, Australian AFCD Release 3, Norwegian Matvaretabellen, Swedish Livsmedelsverket, Swiss Food Composition Database and the Standard Tables of Food Composition in Japan. Names are in English. Returns up to 8 matches with id, description, database, kcal and grams of protein, total carbohydrate and fat per 100 g, and common portion weights in grams.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Short food description, e.g. "salmon baked" or "crumpets toasted"' },
-        database: { type: 'string', enum: REGIONS, description: 'Optional: search only one country\'s tables (usda, canada, uk, france or australia)' },
+        database: { type: 'string', enum: REGIONS, description: 'Optional: search only one country\'s tables (usda, canada, uk, france, australia, norway, sweden, switzerland or japan)' },
       },
       required: ['query'],
     },
@@ -140,15 +149,37 @@ export function searchTool(onStep) {
       const hits = search(q, 8, region);
       onStep?.(`Searched ${region ? `${REGION_NAMES[region]} food data` : 'food databases'} for “${q}”: ${hits.length ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : 'no matches'}`);
       if (!hits.length) return { results: [], hint: 'No matches. Try fewer or more generic words, another database, or another source if this is a branded food.' };
-      return {
-        results: hits.map(f => ({
-          id: String(f.id), description: f.desc, database: datasetName(f),
-          per100g: { kcal: f.per100.kcal, protein_g: f.per100.protein, carbs_g: f.per100.carb, fat_g: f.per100.fat },
-          portions: getPortions(f.id).slice(0, 4).map(p => `${p.label} = ${p.g} g`),
-        })),
-      };
+      return { results: hits.map(asResult) };
     },
   };
+}
+
+// Packaged products from Open Food Facts: by barcode (exact) or by brand and name. The table loads on
+// the first call.
+export function packagedTools(onStep) {
+  return [{
+    name: 'lookup_barcode',
+    description: 'Look up a packaged product by the digits printed under its barcode (UPC or EAN, 8 to 14 digits). Returns the product\'s name, label values per 100 g and label serving weight from Open Food Facts, or no match.',
+    inputSchema: { type: 'object', properties: { digits: { type: 'string', description: 'The barcode digits, e.g. "038000138416"' } }, required: ['digits'] },
+    async execute(input) {
+      const digits = String(input?.digits ?? '').replace(/\D/g, '');
+      if (digits.length < 8) throw new Error('digits must be the 8 to 14 digits under the barcode');
+      const f = await findBarcode(digits);
+      onStep?.(`Looked up barcode ${digits}: ${f ? f.desc : 'not in the packaged foods table'}`);
+      return f ? { result: asResult(f) } : { result: null, hint: 'Not found. Read the label if visible, or call search_packaged with the brand and product name.' };
+    },
+  }, {
+    name: 'search_packaged',
+    description: 'Search packaged foods sold in the US, Canada, UK, Ireland, Australia and New Zealand (the most-scanned products in Open Food Facts) by brand and product name. Returns up to 8 matches with id, description, label values per 100 g and the label serving weight.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Brand and product, e.g. "chobani greek yogurt vanilla" or "walkers ready salted crisps"' } }, required: ['query'] },
+    async execute(input) {
+      const q = String(input?.query ?? '').trim().slice(0, 80);
+      if (!q) throw new Error('query is required');
+      const hits = await searchPackaged(q, 8);
+      onStep?.(`Searched packaged foods for “${q}”: ${hits.length ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : 'no matches'}`);
+      return hits.length ? { results: hits.map(asResult) } : { results: [], hint: 'No matches. Try the brand plus one or two product words, or read the label.' };
+    },
+  }];
 }
 
 /* ---------- answers to items ---------- */

@@ -1,7 +1,8 @@
 // claude.ai build (published as platform.js): each viewer's data lives in their own private part of the
 // artifact's database, and photo analysis runs on the viewer's own Claude plan through `sample`.
-// Pages here can't reach the web, so foods USDA lacks come from a package label in the photo or,
-// failing that, Claude's own knowledge of the published label (marked as unverified).
+// Pages here can't reach the web, so packaged foods come from the bundled Open Food Facts table (by
+// barcode or name), a package label in the photo or, failing those, Claude's own knowledge of the
+// published label (marked as unverified).
 
 export const kind = 'claude';
 export { openStore } from './store-cloud.js';
@@ -10,7 +11,7 @@ export const canSearchWeb = () => false;
 let sampleP = null;
 const getSample = () => (sampleP ||= window.claude?.use ? window.claude.use('sample') : Promise.resolve(null));
 
-export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, signal, thorough = false, pass = 1 }) {
+export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, extraTools = [], signal, thorough = false, pass = 1 }) {
   const sample = await getSample();
   if (!sample) throw { code: 'unavailable' };
   const limits = await sample.limits().catch(() => null);
@@ -22,7 +23,7 @@ export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, signal
   // A second, independent look must not replay the first answer from the short-term cache.
   if (pass > 1) options.cache = false;
   if (imageBlobs.length) options.images = imageBlobs;
-  if (useTools) options.tools = [{ name: search.name, description: search.description, inputSchema: search.inputSchema, execute: search.execute }];
+  if (useTools) options.tools = [search, ...extraTools].map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, execute: t.execute }));
   const reply = await sample.json(buildPrompt({ tools: useTools, web: false, submit: false }), options);
   return { reply };
 }
@@ -32,7 +33,7 @@ const APP_URL = 'https://user17-cyber.github.io/liftrtrackr/';
 export function initPlatformSettings(ctx) {
   document.getElementById('ai-settings').innerHTML = `<div class="card-head"><h2>Photo analysis</h2></div>
     <p class="fine">Runs on the Claude plan of whoever is using this page, never the page owner's. The first analysis asks you to allow it. Your meals, weigh-ins, lifting and settings are private to you and follow you to any device where you're signed in.</p>
-    <p class="fine" style="margin-top:10px">Brand-name foods: pages on claude.ai can't reach other sites, so Claude reads the Nutrition Facts label when it's visible in your photo, and otherwise uses what it knows of the published label, marked as unverified. The installed app also checks USDA's Branded Foods labels and can search the web.</p>`;
+    <p class="fine" style="margin-top:10px">Brand-name foods: Claude looks the product up by its barcode or name in the bundled packaged-foods table (90,000 products from Open Food Facts), or reads the Nutrition Facts label when it's visible in your photo. Pages on claude.ai can't reach other sites, so for anything else it uses what it knows of the published label, marked as unverified. The installed app also checks USDA's Branded Foods labels and can search the web.</p>`;
   const card = document.getElementById('backup-card');
   card.hidden = false;
   card.innerHTML = `<div class="card-head"><h2>Move to the installed app</h2></div>
