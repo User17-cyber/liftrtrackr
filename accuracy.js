@@ -1,6 +1,7 @@
 // Ways the photo estimate is made more accurate beyond the database match. Settings and what the app
 // learns are kept on the profile (`accuracy`, `calibration`), so they follow the person and their backups.
-//  - Portion references: the person's own plate, bowl and glass sizes go into the prompt as scale cues.
+//  - Portion references: the person's own plate, bowl and glass sizes go into the prompt as scale cues,
+//    and so does the length of their hand, estimated from their height (a hand in the photo is a ruler).
 //  - Thorough mode: Claude reasons longer (and on claude.ai the most capable model answers).
 //  - Personal calibration: how the person corrects Claude's gram estimates for a kind of food is
 //    remembered, and later estimates of that food are adjusted by it.
@@ -17,13 +18,15 @@ let ctx;
 
 export const accuracyPrefs = store => store?.profile?.accuracy || {};
 
-// Scale references from Settings, as prompt text (empty when none are set).
+// Scale references from Settings, as prompt text (empty when none are set). Hand length, wrist crease
+// to fingertip, is about 10.8% of height (Drillis & Contini, Body Segment Parameters, NYU 1966).
 export function promptContext(store) {
-  const a = accuracyPrefs(store), parts = [];
+  const a = accuracyPrefs(store), parts = [], h = store?.profile?.heightCm;
   if (a.plateCm > 0) parts.push(`dinner plates about ${Math.round(a.plateCm)} cm (${(a.plateCm / CM_PER_IN).toFixed(1)} in) across`);
   if (a.bowlMl > 0) parts.push(`bowls that hold about ${Math.round(a.bowlMl)} ml`);
   if (a.glassMl > 0) parts.push(`drinking glasses of about ${Math.round(a.glassMl)} ml`);
-  return parts.length ? `This person's own dishes: ${parts.join(', ')}. When these appear in the photo, use them as the scale reference.` : '';
+  const hand = h > 120 && h < 230 ? `This person's hand is about ${(h * 0.108).toFixed(1)} cm (${(h * 0.108 / CM_PER_IN).toFixed(1)} in) from wrist crease to fingertip, estimated from their height. If their hand is in the photo, use it as a scale reference.` : '';
+  return [parts.length ? `This person's own dishes: ${parts.join(', ')}. When these appear in the photo, use them as the scale reference.` : '', hand].filter(Boolean).join('\n');
 }
 
 // What the person usually eats, as prompt text: the median weight of foods they've logged at least
