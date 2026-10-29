@@ -1,6 +1,8 @@
 // Training calendar. Week view: each day's planned workout from the split, the exercises actually done
 // (✓ planned and done, ○ planned but not done, + done but not planned), and working sets per muscle
-// group for the week. Month view: a grid of workout days. Tapping a day opens its session.
+// group for the week, with a check against the evidence: at least 10 sets per muscle a week for
+// hypertrophy and at least 2 training days per muscle for strength (ACSM position stand, Currier et
+// al., Med Sci Sports Exerc 2026). Month view: a grid of workout days. Tapping a day opens its session.
 import { normalizePlan, plannedFor, sessionDay, WEEKDAYS } from './split.js';
 
 const $ = id => document.getElementById(id);
@@ -101,17 +103,52 @@ function renderWeek(mon) {
     </button>`);
   }
   $('cal-body').innerHTML = `<div class="cal-week">${rows.join('')}</div>`;
-  renderMuscles(weekSessions);
+  renderMuscles(weekSessions, mon, sun, today, byDate);
 }
 
-function renderMuscles(list) {
-  const sets = new Map();
-  for (const s of list) for (const x of s.exercises) if (x.sets.length) sets.set(muscleOf(x.name), (sets.get(muscleOf(x.name)) || 0) + x.sets.length);
+// Sets and training days per muscle group in a list of sessions.
+function perMuscle(list) {
+  const out = new Map();
+  for (const s of list) for (const x of s.exercises) if (x.sets.length) {
+    const m = muscleOf(x.name), c = out.get(m) || { sets: 0, days: new Set() };
+    c.sets += x.sets.length; c.days.add(s.date); out.set(m, c);
+  }
+  return out;
+}
+
+function renderMuscles(list, mon, sun, today, byDate) {
+  const sets = new Map([...perMuscle(list)].map(([m, c]) => [m, c.sets]));
   const el = $('cal-muscles');
   if (!sets.size) { el.innerHTML = ''; return; }
   const rows = [...sets.entries()].sort((a, b) => b[1] - a[1]);
   el.innerHTML = `<div class="chart-label">Working sets per muscle<span>10–20 a week suits most people</span></div>
-    <ul class="muscles">${rows.map(([m, n]) => `<li><span>${esc(m)}</span><span class="mbar" role="img" aria-label="${esc(m)}: ${n} sets"><span class="band" style="left:${(10 / 24) * 100}%;width:${(10 / 24) * 100}%;background:var(--accent)"></span><span class="fill" style="transform:scaleX(${Math.min(1, n / 24)});background:var(--accent)"></span></span><b>${n}</b></li>`).join('')}</ul>`;
+    <ul class="muscles">${rows.map(([m, n]) => `<li><span>${esc(m)}</span><span class="mbar" role="img" aria-label="${esc(m)}: ${n} sets"><span class="band" style="left:${(10 / 24) * 100}%;width:${(10 / 24) * 100}%;background:var(--accent)"></span><span class="fill" style="transform:scaleX(${Math.min(1, n / 24)});background:var(--accent)"></span></span><b>${n}</b></li>`).join('')}</ul>
+    ${weekCheck(mon, sun, today, byDate)}`;
+}
+
+// A finished week is checked as it stands; the current one over the last 7 days, so it doesn't read
+// short on a Monday. Only muscles trained in the 4 weeks before count, so untrained groups aren't
+// raised every week.
+function weekCheck(mon, sun, today, byDate) {
+  if (mon > today) return '';
+  const current = sun >= today, end = current ? today : sun, start = current ? addDays(today, -6) : mon;
+  const all = [...byDate.values()], inWin = all.filter(s => s.date >= start && s.date <= end);
+  if (!inWin.length) return '';
+  const seen = perMuscle(all.filter(s => s.date >= addDays(end, -34) && s.date < start)), now = perMuscle(inWin);
+  const low = [], once = [];
+  for (const m of new Set([...seen.keys(), ...now.keys()])) {
+    if (m === 'Other') continue;
+    const c = now.get(m);
+    if (!c) { if (seen.has(m)) low.push(`${m} (0)`); continue; }
+    if (c.sets < 10) low.push(`${m} (${c.sets})`);
+    if (c.days.size < 2) once.push(m);
+  }
+  if (!low.length && !once.length) return '<p class="fine week-check">Every muscle group got 10+ sets over 2+ days. That’s the range the evidence favours.</p>';
+  const lead = current ? 'Last 7 days' : 'This week';
+  const parts = [];
+  if (low.length) parts.push(`under 10 sets for ${low.join(', ')} (10+ a week grows muscle more)`);
+  if (once.length) parts.push(`${once.join(', ')} trained on one day only (2+ days a week builds more strength)`);
+  return `<p class="fine week-check">${esc(lead)}: ${esc(parts.join('; '))}.</p>`;
 }
 
 function renderMonth(ref) {

@@ -1,7 +1,8 @@
 // Strength-training log. Each day's session holds exercises and their sets (weight stored in kg,
 // reps), and the split day it was started from. Estimated one-rep max uses the Epley formula,
 // 1RM = weight × (1 + reps / 30), which is reasonable up to about 12 reps; higher-rep sets are left
-// out of the estimate. The split planner, calendar and rest timer live in their own modules.
+// out of the estimate. Each exercise shows what to aim for (progression.js), and blank set rows hint
+// those numbers. The split planner, calendar and rest timer live in their own modules.
 import { LB_PER_KG } from './metabolism.js';
 import { timeChart, dayAtPointer, hoverAt, nearest, dayNum } from './charts.js';
 import { bodyweightSeries } from './weight.js';
@@ -9,6 +10,7 @@ import { initSplit, startEditing, normalizePlan, plannedFor, dayById } from './s
 import { initCalendar } from './lift-calendar.js';
 import { initRestTimer, startRest, restLabel } from './rest-timer.js';
 import { stats, wins, initWins, history, withHints } from './improvements.js';
+import { nextFor } from './progression.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -239,6 +241,9 @@ function exHtml(ex, i) {
   const lastSets = last?.ex.sets.filter(s => s.reps > 0) || [];
   const best = bestText(ex);
   const pe = planFor(ex);
+  const nx = nextFor(sessions(), ex.name, draft.date, pe, unit());
+  const aim = nx ? `${nx.sets} × ${nx.reps}${nx.kg > 0 ? ` at ${wfmt(nx.kg)}` : ' reps'}` : '';
+  const hintFor = j => (nx && j < nx.sets ? { kg: nx.kg, reps: nx.reps } : lastSets[j] || lastSets[lastSets.length - 1] || ex.sets[j - 1] || (pe?.kg ? { kg: pe.kg } : null));
   return `<div class="lx" data-x="${i}">
     <div class="lx-head">
       <input type="text" class="lx-name" list="lift-names" value="${esc(ex.name)}" maxlength="60" aria-label="Exercise name">
@@ -246,7 +251,8 @@ function exHtml(ex, i) {
     </div>
     ${pe ? `<p class="lx-plan">Plan: ${pe.sets} × ${esc(pe.reps)}${pe.kg && !last ? ` · start at ${esc(wfmt(pe.kg))}` : ''}</p>` : ''}
     ${last ? `<p class="lx-last">Last time, ${esc(dateShort(last.date))}: ${esc(setsSummary(last.ex.sets))}</p>` : ''}
-    <div class="sets">${ex.sets.map((s, j) => setHtml(s, j, lastSets[j] || lastSets[lastSets.length - 1] || ex.sets[j - 1] || (pe?.kg ? { kg: pe.kg } : null))).join('')}</div>
+    ${nx ? `<p class="lx-next"><b>Aim: ${esc(aim)}</b> <span>${esc(nx.backFrom ? 'Back to your working weight after the lighter session.' : nx.why)}</span></p>` : ''}
+    <div class="sets">${ex.sets.map((s, j) => setHtml(s, j, hintFor(j))).join('')}</div>
     <p class="lx-win" aria-live="polite">${esc(winText(ex))}</p>
     <div class="lx-foot">
       <button type="button" class="btn btn-plain btn-sm" data-act="add-set">+ Add set</button>
@@ -266,7 +272,7 @@ function renderSession() {
     // With a split, the day's planned workout (or any other split day) starts with one tap.
     const plan = normalizePlan(ctx.store()?.plan), planned = plannedFor(plan, draft.date);
     const others = plan ? plan.days.filter(d => d !== planned && d.exercises.length) : [];
-    el.innerHTML = `<div class="empty"><strong>Nothing logged ${today ? 'yet today' : 'on this day'}.</strong>${plan ? (planned ? `${today ? 'Today' : 'This day'} is ${esc(planned.name)} in your split.` : 'A rest day in your split.') : 'Add an exercise below, or plan a split further down to start workouts with one tap.'} Sets save as you type, and last session's numbers show as hints.</div>
+    el.innerHTML = `<div class="empty"><strong>Nothing logged ${today ? 'yet today' : 'on this day'}.</strong>${plan ? (planned ? `${today ? 'Today' : 'This day'} is ${esc(planned.name)} in your split.` : 'A rest day in your split.') : 'Add an exercise below, or plan a split further down to start workouts with one tap.'} Sets save as you type, and each exercise shows what to aim for, based on your last sessions, as hints.</div>
       ${plan ? `<div class="start-days">${planned?.exercises.length ? `<button type="button" class="btn btn-primary" data-act="start-day" data-day="${esc(planned.id)}">Start ${esc(planned.name)}</button>` : ''}${others.map(d => `<button type="button" class="btn btn-plain btn-sm" data-act="start-day" data-day="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div>` : ''}`;
     return;
   }
@@ -291,7 +297,7 @@ function onInput(e) {
     if (t.classList.contains('set-w')) set.kg = v > 0 ? Math.round(fromU(v) * 100) / 100 : 0;
     if (t.classList.contains('set-r')) {
       set.reps = v > 0 ? Math.min(500, Math.round(v)) : 0;
-      // Reps typed under a hinted weight (grey, from last time) mean that weight: fill it in for real.
+      // Reps typed under a hinted weight (grey, the aim or last time's) mean that weight: fill it in for real.
       const wIn = t.closest('.set').querySelector('.set-w'), hint = Number(wIn.placeholder);
       if (set.reps > 0 && !(set.kg > 0) && wIn.value === '' && hint > 0) { set.kg = Math.round(fromU(hint) * 100) / 100; wIn.value = String(hint); }
     }

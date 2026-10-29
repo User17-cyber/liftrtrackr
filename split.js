@@ -151,6 +151,10 @@ Mike Israetel / Renaissance Periodization, Brad Schoenfeld, Eric Helms, Greg Nuc
 Follow their consensus: train each muscle about twice a week; roughly 10–20 hard sets per muscle per week (fewer for beginners);
 compound lifts first in lower rep ranges (5–8), isolation later (8–15+); include exercises that load muscles at long lengths
 (e.g. Romanian deadlift, incline curl, overhead triceps extension, deep squats); balance push and pull; 1–3 reps in reserve.
+The 2026 ACSM position stand (Currier et al., overview of 137 systematic reviews) agrees: strength improves most with heavy loads
+(about 80% of 1RM or more, i.e. 8 reps or fewer) for 2–3 sets, done at the start of a session, full range of motion, 2+ days a week;
+hypertrophy improves with 10+ sets per muscle a week; training to failure adds nothing for strength or size.
+Give every exercise a rep range (e.g. "6–10"), not a single number, so the app can apply double progression.
 Respect the requested days per week, equipment, experience and focus. Use common exercise names.
 Reply with JSON only, no prose, in exactly this shape:
 {"days":[{"id":"short-id","name":"Day name","exercises":[{"name":"Exercise","sets":3,"reps":"6–10"}]}],
