@@ -2,7 +2,10 @@
 // calorie target comes from the energy equations (Settings → Your details) and each macro shows its
 // recommended range; anything set in Settings → Daily targets replaces that. Saved on the profile as
 // `targets` ({kcal, protein, carb, fat}, each a number or null).
+// The estimate also draws on the rest of the log: body fat from tape measurements, whether the person
+// lifts regularly (6+ sessions in the last 28 days), and maintenance measured from meals and weigh-ins.
 import { validateProfile, estimate, macroRanges } from './metabolism.js';
+import { currentBodyFat } from './bodyfat.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n).toLocaleString();
@@ -12,11 +15,26 @@ const LIMIT = { kcal: ['Calories', 500, 10000], protein: ['Protein', 0, 1000], c
 const macroKcal = m => 4 * (m.protein || 0) + 4 * (m.carb || 0) + 9 * (m.fat || 0);
 let ctx, shownKey = null;
 
+const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+export function trainsRegularly(store, today) {
+  if (!today) return false;
+  const from = new Date(Date.parse(today) - 28 * 864e5).toISOString().slice(0, 10);
+  const days = Object.entries(store?.lifts || {}).filter(([d, s]) => ISO_RE.test(d) && d > from && d <= today
+    && (s?.exercises || []).some(x => (x?.sets || []).some(st => st?.reps > 0)));
+  return days.length >= 6;
+}
+
 export function estimateFor(store, units) {
   const p = store?.profile;
   if (!p) return null;
   const v = validateProfile({ ...p, units });
-  return v.ok ? estimate(v.profile) : null;
+  if (!v.ok) return null;
+  const today = ctx?.today(), bf = currentBodyFat(store, today);
+  return estimate(v.profile, {
+    bodyFat: bf && bf.source !== 'bmi' ? bf.pct : null,
+    trains: trainsRegularly(store, today),
+    measured: ctx?.measured?.() || null,
+  });
 }
 
 function saved(store) {
@@ -74,7 +92,7 @@ function hints() {
   $('tg-kcal').placeholder = fromMacros != null ? fmt(fromMacros) : est ? fmt(Math.round(est.target / 10) * 10) : '';
   $('tg-kcal-hint').textContent = v.kcal == null && fromMacros != null ? `Blank uses ${fmt(fromMacros)} kcal, counted from your macros.`
     : est ? `Estimated from your details: ${fmt(Math.round(est.target / 10) * 10)} kcal.` : 'Add your details to get an estimate, or set your own.';
-  const ranges = macroRanges(kcal || 2000);
+  const ranges = macroRanges(kcal || 2000, est?.protein);
   for (const k of ['protein', 'carb', 'fat']) $(FIELD[k]).placeholder = `${fmt(ranges[k].min)}–${fmt(ranges[k].max)}`;
   const lines = [];
   if (all) {

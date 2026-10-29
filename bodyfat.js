@@ -43,6 +43,23 @@ export const fromBmi = (sex, age, heightCm, kg) => {
   return plausible(1.2 * bmi + 0.23 * age - 10.8 * (sex === 'male' ? 1 : 0) - 5.4);
 };
 
+// The body fat % the energy equations use: Settings first, else the latest tape measurement from the
+// last 120 days, else (source 'bmi', which reads high for muscular people) the Deurenberg estimate.
+// Null without sex and height. `today` is an ISO date.
+export function currentBodyFat(store, today) {
+  const p = store?.profile;
+  if (p?.bodyFat > 0) return { pct: p.bodyFat, source: 'settings' };
+  const sex = p?.sex === 'male' || p?.sex === 'female' ? p.sex : null;
+  if (!sex || !(p?.heightCm > 0)) return null;
+  const { entries, tape } = normalizeWeights(store?.weights);
+  const last = tape.at(-1), days = last && today ? (Date.parse(today) - Date.parse(last.d)) / 864e5 : Infinity;
+  const nv = days <= 120 ? navy(sex, p.heightCm, last) : null;
+  if (nv != null) return { pct: Math.round(nv * 10) / 10, source: 'tape' };
+  const kg = entries.length ? withTrend(entries).at(-1).trend : p.weightKg;
+  const bmi = fromBmi(sex, p.age, p.heightCm, kg);
+  return bmi != null ? { pct: Math.round(bmi * 10) / 10, source: 'bmi' } : null;
+}
+
 const aceRange = (sex, bf) => (ACE[sex] || []).find(([max]) => bf < max);
 
 /* ---------- units ---------- */

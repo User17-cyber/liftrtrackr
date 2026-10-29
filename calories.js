@@ -71,7 +71,7 @@ function renderSummary() {
   const kv = [['Eaten', `${fmt(t.kcal)}`]];
   if (target) kv.push([tg.source === 'estimate' ? 'Target' : 'Your target', fmt(target)]);
   if (maint && maint !== target) kv.push(['Maintenance', fmt(maint)]);
-  const ref = target || 2000, ranges = macroRanges(ref);
+  const ref = target || 2000, ranges = macroRanges(ref, est?.protein);
   const macros = MACROS.map(([k, key, label]) => {
     const g = t[k], r = ranges[k], a = AMDR[k], goal = tg.macros[k];
     const share = t.kcal ? Math.round((g * a.kcalPerG / t.kcal) * 100) : 0;
@@ -82,7 +82,7 @@ function renderSummary() {
       : `<div class="band" style="left:${(r.min / scale) * 100}%;width:${((r.max - r.min) / scale) * 100}%;background:var(--${k})"></div>`;
     const note = goal != null
       ? `Goal ${fmt(goal)} g${g < goal ? ` · ${fmt(goal - g)} g to go` : g > goal ? ` · ${fmt(g - goal)} g over` : ' · reached'}`
-      : `Recommended ${fmt(r.min)}–${fmt(r.max)} g${k === 'protein' && est ? `, at least ${fmt(est.proteinRda)} g` : ''}`;
+      : `Recommended ${fmt(r.min)}–${fmt(r.max)} g${k === 'protein' && est ? (est.protein ? `, ${est.protein.why}` : `, at least ${fmt(est.proteinRda)} g`) : ''}`;
     return `<div class="macro">
       <span class="mkey" style="background:var(--${k})" aria-hidden="true">${key}</span>
       <span class="mname">${label}</span>
@@ -240,21 +240,21 @@ function renderTdee() {
       <button type="button" class="btn btn-tinted btn-sm" style="margin-top:12px" data-goto="settings">Add your details</button>`;
     return;
   }
-  const m = ctx.measured();
+  const b = est.blend;
   const rows = est.equations.map(e => `<tr class="${e.primary ? 'primary' : ''}"><td>${e.name}${e.primary ? ' (used)' : ''}</td><td>${fmt(r10(e.bmr))}</td><td>${fmt(r10(e.tdee))}</td></tr>`).join('');
   const target = r10(est.target), maint = r10(est.maintenance);
   const goal = est.goal.label.charAt(0).toLowerCase() + est.goal.label.slice(1);
   out.innerHTML = `<div class="tdee">
-    <div class="big-figure"><b>${fmt(maint)}</b><span class="muted">kcal a day, estimated</span></div>
-    <p class="fine">The equations range from ${fmt(r10(est.low))} to ${fmt(r10(est.high))} kcal. Any one person can differ by about 10%.${ctx.store()?.profile?.autoWeight ? ' Your weight updates from your latest weigh-in.' : ''}</p>
-    ${m?.status === 'ok' ? `<div class="pill-box">Measured from your meals and weigh-ins: <b>${fmt(r10(m.kcal))} kcal</b> over ${m.span} days.</div>` : ''}
+    <div class="big-figure"><b>${fmt(maint)}</b><span class="muted">kcal a day, ${b ? 'from your log and the equations' : 'estimated'}</span></div>
+    <p class="fine">The equations range from ${fmt(r10(est.low))} to ${fmt(r10(est.high))} kcal. Any one person can differ by about 10%.${est.trains ? ` You lift regularly, so this uses ${esc(est.used.name)}, which fits trained people better than Mifflin-St Jeor.` : ''}${ctx.store()?.profile?.autoWeight ? ' Your weight updates from your latest weigh-in.' : ''}</p>
+    ${b ? `<div class="pill-box">Your meals and weigh-ins measure <b>${fmt(r10(b.measured))} kcal</b> over ${b.span} days; the equation gives ${fmt(r10(b.formula))}. Maintenance leans ${Math.round(b.share * 100)}% on your log, and more as further weeks narrow its range.</div>` : ''}
     <div class="pill-box">${tg.source !== 'estimate' ? `Your own target: <b>${fmt(tg.kcal)} kcal</b>, ${fmt(Math.abs(tg.kcal - maint))} ${tg.kcal >= maint ? 'above' : 'below'} estimated maintenance. <button type="button" class="link-btn" data-goto="settings" data-anchor="targets">Change</button>`
       : est.goal.delta === 0 ? `Daily target: <b>${fmt(target)} kcal</b>, the same as maintenance.`
       : `Target to ${esc(goal)}: <b>${fmt(target)} kcal</b>.${est.floored ? ' Held at the usual minimum for unsupervised dieting.' : ''}`}</div>
     <details class="disclose">
       <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>How this is calculated</summary>
       <table class="eq-table"><thead><tr><th>Equation</th><th>Resting</th><th>× ${est.factor}</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}). Log meals and weigh-ins for two weeks and the Weight tab measures your real maintenance.</p>
+      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}).${est.bodyFat != null ? ` Lean-mass equations use ${fmt(est.bodyFat, 1)}% body fat${ctx.store()?.profile?.bodyFat > 0 ? '' : ', from your latest tape measurements'}.` : ''} With 6 or more workouts in the last 4 weeks, Cunningham (with body fat) or ten Haaf’s athlete equation (ages 18–35) is used: in recreational athletes both were within 10% for about 4 in 5 people (ten Haaf & Weijs 2014). Log meals and weigh-ins for two weeks and the Weight tab measures your real maintenance; the two are then combined, each weighted by how certain it is.</p>
     </details>
   </div>`;
 }

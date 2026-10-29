@@ -2,6 +2,11 @@
 // Nutr 1990), which the Academy of Nutrition and Dietetics review (Frankenfield et al., 2005)
 // found the most accurate of the common equations. Revised Harris-Benedict (Roza & Shizgal,
 // 1984) and Katch-McArdle (when body fat is known) are shown alongside as a range.
+// For people who lift regularly the lean-mass equations take over: in recreational athletes
+// (ten Haaf & Weijs, PLoS One 2014) Cunningham (1980) and ten Haaf's weight-based equation were
+// within 10% of measured resting energy for about 80% of people, Mifflin-St Jeor for under 50%.
+// Once the log measures maintenance (weight.js), it is combined with the equations, each weighted
+// by how certain it is, so the target follows the person's own data as it accumulates.
 
 export const ACTIVITY = [
   { id: 'sedentary', factor: 1.2, label: 'Sedentary', hint: 'Desk work, little or no exercise' },
@@ -46,35 +51,77 @@ export function validateProfile(raw) {
   return { ok: true, profile: { sex: raw.sex, age, heightCm, weightKg, bodyFat, activity: raw.activity, goal, units } };
 }
 
-export function estimate(p) {
-  const { sex, age: a, heightCm: h, weightKg: w, bodyFat } = p;
+// Energy in a kilogram of body weight change. Forbes's relation as revised by Hall (Int J Obes 2008):
+// the lean share of a small change is 10.4 / (10.4 + fat mass in kg); lean tissue change carries
+// 7.6 MJ/kg (about 1,820 kcal) and fat 39.5 MJ/kg (about 9,440 kcal). The leaner the person, the
+// more of each kilogram is lean tissue, so it holds less energy than the 7,700 kcal rule of thumb.
+export function weightChangeEnergy(fatKg) {
+  if (!(fatKg > 0)) return 7700;
+  const lean = 10.4 / (10.4 + Math.max(2, fatKg));
+  return lean * 1816 + (1 - lean) * 9441;
+}
+
+// `opt` adds what the profile alone doesn't know: `bodyFat`, a current % from tape measurements when
+// none is set in Settings; `trains`, true when the lifting log shows regular training; `measured`,
+// maintenance measured from meals and weigh-ins (weight.js measuredMaintenance).
+export function estimate(p, opt = {}) {
+  const { sex, age: a, heightCm: h, weightKg: w } = p;
+  const bodyFat = p.bodyFat ?? opt.bodyFat ?? null;
   const male = sex === 'male';
   const act = ACTIVITY.find(x => x.id === p.activity) || ACTIVITY[0];
   const goal = GOALS.find(g => g.id === p.goal) || GOALS[0];
+  const ffm = bodyFat != null ? w * (1 - bodyFat / 100) : null;
   const msj = 10 * w + 6.25 * h - 5 * a + (male ? 5 : -161);
   const hb = male ? 88.362 + 13.397 * w + 4.799 * h - 5.677 * a : 447.593 + 9.247 * w + 3.098 * h - 4.330 * a;
   const equations = [
-    { name: 'Mifflin-St Jeor', bmr: msj, primary: true },
-    { name: 'Revised Harris-Benedict', bmr: hb },
+    { id: 'msj', name: 'Mifflin-St Jeor', bmr: msj },
+    { id: 'hb', name: 'Revised Harris-Benedict', bmr: hb },
   ];
-  if (bodyFat != null) equations.push({ name: 'Katch-McArdle', bmr: 370 + 21.6 * w * (1 - bodyFat / 100) });
+  if (ffm != null) {
+    equations.push({ id: 'km', name: 'Katch-McArdle', bmr: 370 + 21.6 * ffm });
+    equations.push({ id: 'cun', name: 'Cunningham', bmr: 500 + 22 * ffm });
+  }
+  // ten Haaf & Weijs 2014, weight-based, kJ/day converted to kcal; developed in people aged 18–35.
+  const athlete = opt.trains && a <= 35;
+  if (athlete) equations.push({ id: 'th', name: 'ten Haaf (athletes)', bmr: (49.94 * w + 2459.053 * h / 100 - 34.014 * a + (male ? 799.257 : 0) + 122.502) / 4.184 });
+  const usedId = opt.trains && ffm != null ? 'cun' : athlete ? 'th' : 'msj';
+  const used = equations.find(e => e.id === usedId);
+  used.primary = true;
   equations.forEach(e => { e.tdee = e.bmr * act.factor; });
   const tdees = equations.map(e => e.tdee);
-  const maintenance = msj * act.factor;
+  const formula = used.tdee;
+  // Combine with the measured figure by inverse-variance weighting. Equation: about ±10% for one
+  // person (Frankenfield 2005). Measured: its 95% interval, at least ±150 kcal for logging error.
+  let maintenance = formula, blend = null;
+  const m = opt.measured;
+  if (m?.status === 'ok' && Number.isFinite(m.kcal)) {
+    const vF = (0.1 * formula) ** 2, vM = Math.max(75, (m.hi - m.lo) / 3.92) ** 2;
+    const share = vF / (vF + vM);
+    maintenance = formula + share * (m.kcal - formula);
+    blend = { formula, measured: m.kcal, share, days: m.n, span: m.span };
+  }
   // Targets below ~1,200 kcal (women) / 1,500 kcal (men) are generally not advised without supervision.
   const floor = male ? 1500 : 1200;
   const target = Math.max(maintenance + goal.delta, goal.delta < 0 ? floor : 0);
+  // Protein for lifters: gains in lean mass level off around 1.6 g/kg a day, upper 95% bound 2.2
+  // (Morton et al., Br J Sports Med 2018); while dieting, 2.3–3.1 g/kg of lean mass (Helms et al.,
+  // Int J Sport Nutr Exerc Metab 2014). Otherwise the general range applies.
+  const protein = !opt.trains ? null
+    : goal.delta < 0 && ffm != null ? { min: 2.3 * ffm, max: 3.1 * ffm, why: 'for lifting while losing weight, 2.3–3.1 g per kg of lean mass' }
+    : { min: 1.6 * w, max: 2.2 * w, why: 'for lifting, 1.6–2.2 g per kg' };
   return {
-    bmr: msj, factor: act.factor, activity: act, goal, maintenance, target,
+    bmr: used.bmr, factor: act.factor, activity: act, goal, maintenance, formula, blend, target, used, bodyFat, trains: !!opt.trains,
     floored: goal.delta < 0 && maintenance + goal.delta < floor,
     equations, low: Math.min(...tdees), high: Math.max(...tdees),
-    proteinRda: 0.8 * w,
+    proteinRda: 0.8 * w, protein,
   };
 }
 
-// Gram ranges for each macronutrient at a given calorie level.
-export function macroRanges(kcal) {
+// Gram ranges for each macronutrient at a given calorie level; `protein` ({min, max} grams, from
+// estimate()) replaces the general protein range for people who lift.
+export function macroRanges(kcal, protein = null) {
   const out = {};
   for (const [k, r] of Object.entries(AMDR)) out[k] = { min: kcal * r.min / r.kcalPerG, max: kcal * r.max / r.kcalPerG };
+  if (protein) out.protein = { min: protein.min, max: protein.max };
   return out;
 }

@@ -316,7 +316,7 @@
           <div class="card" id="backup-card" hidden></div>
           <div class="card" id="sources">
             <div class="card-head"><h2>About</h2></div>
-            <p class="fine">Nutrients from national food composition databases (USDA, Canada, UK, France, Australia, Norway, Sweden, Switzerland and Japan) and, for packaged foods, product labels from Open Food Facts; foods identified by Claude. Every table is converted to the same units: per 100 g, energy in kcal, nutrients in grams (sodium in mg), carbohydrate as total carbohydrate. Energy from the Mifflin-St Jeor equation and, once you have the data, from your own meals and weigh-ins. Estimates for tracking, not medical advice.</p>
+            <p class="fine">Nutrients from national food composition databases (USDA, Canada, UK, France, Australia, Norway, Sweden, Switzerland and Japan) and, for packaged foods, product labels from Open Food Facts; foods identified by Claude. Every table is converted to the same units: per 100 g, energy in kcal, nutrients in grams (sodium in mg), carbohydrate as total carbohydrate. Energy from the Mifflin-St Jeor equation (lean-mass and athlete equations once you lift regularly), combined with your own meals and weigh-ins once you have the data. Estimates for tracking, not medical advice.</p>
             <details class="disclose">
               <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>Sources</summary>
               <ol>
@@ -335,7 +335,9 @@
                 <li>Mifflin MD, St Jeor ST, et al. <i>Am J Clin Nutr</i> 1990;51:241–7. Accuracy review: Frankenfield D, et al. <i>J Am Diet Assoc</i> 2005;105:775–89.</li>
                 <li>Roza AM, Shizgal HM (revised Harris-Benedict). <i>Am J Clin Nutr</i> 1984;40:168–82. Katch-McArdle: 370 + 21.6 × lean mass (kg).</li>
                 <li>Institute of Medicine, <i>Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty Acids, Cholesterol, Protein, and Amino Acids</i>, 2005.</li>
-                <li>Weight trend: exponentially smoothed average, 10% per day, after Walker J, <i>The Hacker's Diet</i> (1991). Energy balance uses about 7,700 kcal per kg (Hall KD, <i>Int J Obes</i> 2008;32:573–6).</li>
+                <li>Cunningham JJ. <i>Am J Clin Nutr</i> 1980;33:2372–4: 500 + 22 × lean mass (kg). ten Haaf T, Weijs PJM. <i>PLoS One</i> 2014;9:e108460 (resting energy in recreational athletes; weight-based equation).</li>
+                <li>Weight trend: exponentially smoothed average, 10% per day, after Walker J, <i>The Hacker's Diet</i> (1991). Energy in each kilogram of weight change from body fat, by the revised Forbes relation: lean share 10.4 / (10.4 + fat kg), 7.6 MJ/kg lean and 39.5 MJ/kg fat (Hall KD, <i>Int J Obes</i> 2008;32:573–6); 7,700 kcal per kg without a body fat figure.</li>
+                <li>Protein for lifting: 1.6 g/kg a day, up to 2.2 (Morton RW, et al. <i>Br J Sports Med</i> 2018;52:376–84); 2.3–3.1 g/kg of lean mass while losing weight (Helms ER, et al. <i>Int J Sport Nutr Exerc Metab</i> 2014;24:127–38).</li>
                 <li>Estimated one-rep max: Epley B, <i>Poundage Chart</i>, Boyd Epley Workout, 1985: weight × (1 + reps / 30).</li>
                 <li>Weekly sets per muscle: Schoenfeld BJ, Ogborn D, Krieger JW. <i>J Sports Sci</i> 2017;35:1073–82 (dose-response of weekly sets and muscle growth).</li>
               </ol>

@@ -4,7 +4,7 @@
 import { loadFoods } from './usda.js';
 import { initAnalyzer } from './analyze.js';
 import { initWeight } from './weight.js';
-import { initBodyFat } from './bodyfat.js';
+import { initBodyFat, currentBodyFat } from './bodyfat.js';
 import { initLifting } from './lifting.js';
 import { initCalories, dayDoc, dayTotals } from './calories.js';
 import { initProfile } from './profile.js';
@@ -169,9 +169,9 @@ async function boot() {
   const base = { store, toast, saveError, units, today: todayISO };
   initAppearance({ ...base, onUnits: () => { profile?.onUnits(); renderActive(); } });
   profile = initProfile({ ...base, syncWeight: syncProfileWeight });
-  targets = initTargets(base);
+  targets = initTargets({ ...base, measured: () => weight?.measured() });
   accuracy = initAccuracySettings(base);
-  weight = initWeight({ ...base, onWeighIn: syncProfileWeight, intakeFor: d => dayTotals(dayDoc(state.store, d)).kcal });
+  weight = initWeight({ ...base, onWeighIn: syncProfileWeight, intakeFor: d => dayTotals(dayDoc(state.store, d)).kcal, bodyFat: () => currentBodyFat(state.store, todayISO()) });
   bodyfat = initBodyFat(base);
   lifting = initLifting({ ...base, date: () => state.date, setDate });
   calories = initCalories({ ...base, date: () => state.date, setDate, measured: () => weight.measured(), goTo: setTab });

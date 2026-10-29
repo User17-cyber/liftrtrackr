@@ -1,15 +1,15 @@
 // Long-term weight log. Weigh-ins are smoothed with an exponentially weighted moving average
 // (10% per day, the method from John Walker's "The Hacker's Diet") so day-to-day water swings
-// don't hide real change. Maintenance is measured by energy balance: average logged intake
-// minus the weight change × ~7,700 kcal per kg (an approximation; Hall, Int J Obes 2008).
-import { LB_PER_KG } from './metabolism.js';
+// don't hide real change. Maintenance is measured by energy balance: average logged intake minus
+// the weight change × the energy in each kilogram of it, which depends on body fat (Hall, Int J
+// Obes 2008: about 6,000–6,500 kcal/kg for lean people, nearer 7,700 with more body fat).
+import { LB_PER_KG, weightChangeEnergy } from './metabolism.js';
 import { timeChart, dayAtPointer, hoverAt, nearest, dayNum, DAY } from './charts.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
 const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-export const KCAL_PER_KG = 7700;
 const RANGES = [['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['All', 0]];
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isoFromDay = n => new Date(n * DAY).toISOString().slice(0, 10);
@@ -66,7 +66,8 @@ export function weeklyRate(series) {
 }
 
 // Needs 3+ weigh-ins over 14+ days in the last 28, and meals logged on at least 60% of those days.
-export function measuredMaintenance(series, intakeFor) {
+// `fatPct` (body fat %, or null for the 7,700 kcal/kg rule) sets the energy per kilogram of change.
+export function measuredMaintenance(series, intakeFor, fatPct = null) {
   if (series.length < 2) return { status: 'weighins' };
   const pts = lastWindow(series);
   const start = pts[0], end = pts[pts.length - 1], span = end.day - start.day;
@@ -74,8 +75,9 @@ export function measuredMaintenance(series, intakeFor) {
   let sum = 0, n = 0;
   for (let d = start.day; d < end.day; d++) { const k = intakeFor(isoFromDay(d)); if (k > 0) { sum += k; n++; } }
   if (n < Math.ceil(span * 0.6)) return { status: 'logs', n, span };
-  const { b, se } = fit(pts), kcal = sum / n - b * KCAL_PER_KG, margin = 1.96 * se * KCAL_PER_KG;
-  return { status: 'ok', kcal, lo: kcal - margin, hi: kcal + margin, n, span };
+  const perKg = weightChangeEnergy(fatPct > 0 ? end.trend * fatPct / 100 : null);
+  const { b, se } = fit(pts), kcal = sum / n - b * perKg, margin = 1.96 * se * perKg;
+  return { status: 'ok', kcal, lo: kcal - margin, hi: kcal + margin, n, span, perKg };
 }
 
 /* ---------- units ---------- */
@@ -109,7 +111,8 @@ export function initWeight(c) {
   chart.addEventListener('pointerleave', () => drawHover(null));
   let lastW = 0;
   new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== lastW) { lastW = w; renderChart(); } }).observe(chart);
-  return { render, measured: () => measuredMaintenance(withTrend(data().entries), ctx.intakeFor) };
+  const measured = () => measuredMaintenance(withTrend(data().entries), ctx.intakeFor, ctx.bodyFat?.()?.pct ?? null);
+  return { render, measured };
 }
 
 export function render() {
@@ -167,13 +170,13 @@ function renderStats(series, goalKg) {
   const el = $('wt-stats');
   if (!ctx.store()) { el.innerHTML = '<p class="fine">Opening your weight log…</p>'; return; }
   if (series.length < 2) { el.innerHTML = '<p class="empty">Your rate of change and measured maintenance appear after a few weigh-ins.</p>'; return; }
-  const last = series.at(-1), rate = weeklyRate(series), m = measuredMaintenance(series, ctx.intakeFor);
+  const last = series.at(-1), rate = weeklyRate(series), m = measuredMaintenance(series, ctx.intakeFor, ctx.bodyFat?.()?.pct ?? null);
   const from = series.find(p => p.day >= (range ? last.day - range : series[0].day));
   const rows = [];
   if (from && from !== last) rows.push([`Change since ${dateShort(from.d)}`, dfmt(last.trend - from.trend), null]);
   rows.push(['Rate, last 4 weeks', rate == null ? '—' : `${dfmt(rate)} a week`, rate == null ? 'Needs 3+ weigh-ins over 10+ days' : null]);
   rows.push(['Maintenance from your log', m.status === 'ok' ? `${fmt(Math.round(m.kcal / 10) * 10)} kcal` : '—',
-    m.status === 'ok' ? `Likely ${fmt(Math.round(m.lo / 10) * 10)}–${fmt(Math.round(m.hi / 10) * 10)}, from ${m.n} days of meals` : needText(m)]);
+    m.status === 'ok' ? `Likely ${fmt(Math.round(m.lo / 10) * 10)}–${fmt(Math.round(m.hi / 10) * 10)}, from ${m.n} days of meals, counting ${fmt(Math.round(m.perKg / 100) * 100)} kcal per kg of change` : needText(m)]);
   if (goalKg) { const [v, sub] = goalText(last.trend, goalKg, rate); rows.push(['Goal', v, sub]); }
   el.innerHTML = `<dl class="stats">${rows.map(([k, v, s]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}${s ? `<small>${esc(s)}</small>` : ''}</dd></div>`).join('')}</dl>`;
 }
