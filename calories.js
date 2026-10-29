@@ -255,7 +255,7 @@ function renderTdee() {
     <details class="disclose">
       <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>How this is calculated</summary>
       <table class="eq-table"><thead><tr><th>Equation</th><th>Resting</th><th>× ${est.factor}</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}).${est.bodyFat != null ? ` Lean-mass equations use ${fmt(est.bodyFat, 1)}% body fat${ctx.store()?.profile?.bodyFat > 0 ? '' : ', from your latest tape measurements'}.` : ''} With 6 or more workouts in the last 4 weeks, Cunningham (with body fat) or ten Haaf’s athlete equation (ages 18–35) is used: in recreational athletes both were within 10% for about 4 in 5 people (ten Haaf & Weijs 2014). Log meals and weigh-ins for two weeks and the Weight tab measures your real maintenance; the two are then combined, each weighted by how certain it is.</p>
+      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}).${est.bodyFat != null ? ` Lean-mass equations use ${fmt(est.bodyFat, 1)}% body fat${ctx.store()?.profile?.bodyFat > 0 ? '' : ', from your latest tape measurements'}.` : ''} With 6 or more workouts in the last 4 weeks, Cunningham (with body fat) or ten Haaf’s athlete equation (ages 18–35) is used: in recreational athletes both were within 10% for about 4 in 5 people (ten Haaf & Weijs 2014). Log meals and weigh-ins for about four weeks and the Weight tab measures your real maintenance; the two are then combined, each weighted by how certain it is.</p>
     </details>
   </div>`;
 }

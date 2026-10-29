@@ -54,7 +54,7 @@ function fit(pts) {
   for (const p of pts) { sxy += (p.day - mx) * (p.kg - my); sxx += (p.day - mx) ** 2; }
   const b = sxx ? sxy / sxx : 0;
   for (const p of pts) sse += (p.kg - my - b * (p.day - mx)) ** 2;
-  return { b, se: n > 2 && sxx ? Math.sqrt(sse / (n - 2) / sxx) : 0 };
+  return { b, se: n > 2 && sxx ? Math.sqrt(sse / (n - 2) / sxx) : 0, sxx };
 }
 const lastWindow = series => series.filter(p => p.day >= series[series.length - 1].day - 28);
 
@@ -65,18 +65,25 @@ export function weeklyRate(series) {
   return fit(pts).b * 7;
 }
 
-// Needs 3+ weigh-ins over 14+ days in the last 28, and meals logged on at least 60% of those days.
+// Needs 5+ weigh-ins over 21+ days in the last 28, and meals logged on at least 60% of those days.
+// The first week of weigh-ins is left out: a new diet first sheds glycogen and water, which hold
+// far less energy per kilogram than tissue, so counting it overstates the deficit (Hall, Int J Obes
+// 2008). The range allows for weigh-ins scattering about ±0.5 kg with water, however well a few of
+// them happen to line up, and for logged intake being about 5% off.
 // `fatPct` (body fat %, or null for the 7,700 kcal/kg rule) sets the energy per kilogram of change.
+const NOISE_KG = 0.5, INTAKE_ERR = 0.05;
 export function measuredMaintenance(series, intakeFor, fatPct = null) {
   if (series.length < 2) return { status: 'weighins' };
-  const pts = lastWindow(series);
-  const start = pts[0], end = pts[pts.length - 1], span = end.day - start.day;
-  if (pts.length < 3 || span < 14) return { status: 'span', span };
+  const pts = lastWindow(series).filter(p => p.day >= series[0].day + 7);
+  const start = pts[0], end = pts[pts.length - 1], span = pts.length ? end.day - start.day : 0;
+  if (pts.length < 5 || span < 21) return { status: 'span', span, count: pts.length };
   let sum = 0, n = 0;
   for (let d = start.day; d < end.day; d++) { const k = intakeFor(isoFromDay(d)); if (k > 0) { sum += k; n++; } }
   if (n < Math.ceil(span * 0.6)) return { status: 'logs', n, span };
   const perKg = weightChangeEnergy(fatPct > 0 ? end.trend * fatPct / 100 : null);
-  const { b, se } = fit(pts), kcal = sum / n - b * perKg, margin = 1.96 * se * perKg;
+  const { b, se, sxx } = fit(pts), intake = sum / n, kcal = intake - b * perKg;
+  const sdW = Math.max(se, NOISE_KG / Math.sqrt(sxx)) * perKg, sdI = INTAKE_ERR * intake;
+  const margin = 1.96 * Math.hypot(sdW, sdI);
   return { status: 'ok', kcal, lo: kcal - margin, hi: kcal + margin, n, span, perKg };
 }
 
@@ -150,8 +157,8 @@ function renderRanges() {
 /* ---------- insights ---------- */
 
 function needText(m) {
-  if (m.status === 'weighins') return 'Needs weigh-ins at least two weeks apart';
-  if (m.status === 'span') return `Needs 3+ weigh-ins spread over 14+ days (${m.span} so far)`;
+  if (m.status === 'weighins') return 'Needs 5+ weigh-ins over at least three weeks';
+  if (m.status === 'span') return `Needs 5+ weigh-ins over 21+ days, after your first week (${m.count} over ${m.span} days so far)`;
   return `Needs meals logged on most days (${m.n} of ${m.span})`;
 }
 
