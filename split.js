@@ -49,11 +49,15 @@ export function normalizePlan(raw) {
       name: String(x?.name || '').trim().slice(0, 60),
       sets: Math.min(10, Math.max(1, Math.round(Number(x?.sets) || 3))),
       reps: String(x?.reps ?? '8–12').trim().slice(0, 12),
+      // Suggested starting weight, kg (0 = none).
+      kg: Number(x?.kg) > 0 && Number(x.kg) <= 500 ? Math.round(Number(x.kg) * 10) / 10 : 0,
     })),
   }));
   const ids = new Set(days.map(d => d.id));
   const week = Array.from({ length: 7 }, (_, i) => (ids.has(raw.week?.[i]) ? raw.week[i] : null));
-  return { template: String(raw.template || 'custom').slice(0, 12), days, week };
+  const template = String(raw.template || 'custom').slice(0, 12);
+  const name = String(raw.name || TEMPLATES.find(t => t.id === template)?.name || (template === 'ai' ? 'Claude’s split' : 'My split')).trim().slice(0, 40) || 'My split';
+  return { template, name, days, week };
 }
 
 const weekdayOf = iso => { const [y, m, d] = iso.split('-').map(Number); return (new Date(y, m - 1, d).getDay() + 6) % 7; };
@@ -79,6 +83,20 @@ export function sessionDay(plan, session) {
 
 let ctx, editing = false, draft = null, saveTimer = null;
 const plan = () => normalizePlan(ctx.store()?.plan);
+// Other saved splits ride along in the plan document as `saved`; the top-level plan is the active one.
+let picking = false;
+const savedList = () => (Array.isArray(ctx.store()?.plan?.saved) ? ctx.store().plan.saved : []).map(normalizePlan).filter(Boolean).slice(0, 12);
+const writePlan = (active, saved) => ctx.store().savePlan(active ? { ...active, saved } : saved.length ? { ...saved[0], saved: saved.slice(1) } : null);
+// A new split becomes active and the current one moves to the saved list.
+async function makeActive(p) {
+  const cur = plan();
+  picking = false;
+  try { await writePlan(p, cur ? [cur, ...savedList()].slice(0, 12) : savedList()); } catch (e) { ctx.toast(ctx.saveError(e)); }
+}
+const pickerHtml = () => `<p class="fine" style="margin-bottom:10px">Pick a split to plan which workout falls on each day. You can change every exercise, set and day afterwards.</p>
+  <div class="tpl-list">${TEMPLATES.map(t => `<button type="button" class="tpl" data-tpl="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('')}
+  <button type="button" class="tpl" data-tpl="custom"><b>Build my own</b><span>Start with one empty day</span></button></div>
+  ${askHtml()}`;
 
 export function initSplit(c) {
   ctx = c;
@@ -107,25 +125,114 @@ export function render() {
   if (editing) { if (!el.contains(document.activeElement)) el.innerHTML = editorHtml(); return; }
   const p = plan();
   $('split-edit').hidden = !p;
-  if (!p) {
-    el.innerHTML = `<p class="fine" style="margin-bottom:10px">Pick a split to plan which workout falls on each day. You can change every exercise, set and day afterwards.</p>
-      <div class="tpl-list">${TEMPLATES.map(t => `<button type="button" class="tpl" data-tpl="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('')}
-      <button type="button" class="tpl" data-tpl="custom"><b>Build my own</b><span>Start with one empty day</span></button></div>`;
-    return;
-  }
-  const today = ctx.today(), wd = weekdayOf(today);
-  el.innerHTML = `<div class="split-week" role="list">${p.week.map((id, i) => {
+  if (!p) { el.innerHTML = pickerHtml(); return; }
+  if (picking) { el.innerHTML = `<div class="day-bar"><b>New split</b><button type="button" class="link-btn" data-act="cancel-new">Cancel</button></div>${pickerHtml()}`; return; }
+  const today = ctx.today(), wd = weekdayOf(today), saved = savedList();
+  el.innerHTML = `<div class="day-bar"><div class="day-chips" role="group" aria-label="Your splits">
+      <button type="button" class="day-chip" aria-pressed="true">${esc(p.name)}</button>
+      ${saved.map((s, i) => `<button type="button" class="day-chip" aria-pressed="false" data-act="switch" data-i="${i}">${esc(s.name)}</button>`).join('')}
+    </div><button type="button" class="btn btn-tinted btn-sm" data-act="new">+ New split</button></div>
+    <div class="split-week" role="list">${p.week.map((id, i) => {
       const d = dayById(p, id);
       return `<div class="split-wd${i === wd ? ' today' : ''}" role="listitem"><span>${WEEKDAYS[i]}</span><b>${esc(d ? d.name : 'Rest')}</b></div>`;
     }).join('')}</div>
     <div class="split-days">${p.days.map(d => `<details class="disclose split-day"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>${esc(d.name)} <span class="muted">· ${d.exercises.length} exercise${d.exercises.length === 1 ? '' : 's'}</span></summary>
-      <ul>${d.exercises.map(x => `<li>${esc(x.name)} <span class="muted">${x.sets} × ${esc(x.reps)}</span></li>`).join('') || '<li class="muted">No exercises yet</li>'}</ul></details>`).join('')}</div>`;
+      <ul>${d.exercises.map(x => `<li>${esc(x.name)} <span class="muted">${x.sets} × ${esc(x.reps)}${x.kg ? ` · start ${esc(wtxt(x.kg))}` : ''}</span></li>`).join('') || '<li class="muted">No exercises yet</li>'}</ul></details>`).join('')}</div>
+    <div class="start-days"><button type="button" class="btn btn-plain btn-sm" data-act="weights"${weighing ? ' disabled' : ''}>${weighing ? 'Claude is picking weights…' : p.days.some(d => d.exercises.some(x => x.kg)) ? 'Redo starting weights' : 'Suggest starting weights'}</button></div>`;
+}
+
+/* ---------- ask Claude for a split ---------- */
+
+// Claude Haiku drafts a split from the person's request, grounded in the evidence-based hypertrophy
+// and strength literature; the draft opens in the editor, so nothing is saved until they tap Done.
+const ASK_PROMPT = `You are an evidence-based strength coach. Design a weekly lifting split for the request below.
+Ground every choice in well-established resistance-training science and evidence-based coaches: Jeff Nippard,
+Mike Israetel / Renaissance Periodization, Brad Schoenfeld, Eric Helms, Greg Nuckols / Stronger By Science, Menno Henselmans.
+Follow their consensus: train each muscle about twice a week; roughly 10–20 hard sets per muscle per week (fewer for beginners);
+compound lifts first in lower rep ranges (5–8), isolation later (8–15+); include exercises that load muscles at long lengths
+(e.g. Romanian deadlift, incline curl, overhead triceps extension, deep squats); balance push and pull; 1–3 reps in reserve.
+Respect the requested days per week, equipment, experience and focus. Use common exercise names.
+Reply with JSON only, no prose, in exactly this shape:
+{"days":[{"id":"short-id","name":"Day name","exercises":[{"name":"Exercise","sets":3,"reps":"6–10"}]}],
+ "week":[7 entries Monday first, each a day id or null for rest],
+ "rationale":"2–3 sentences citing the principles and sources used"}
+At most 7 days and 8 exercises per day.
+
+Request: `;
+
+let asking = null, weighing = false;
+const wtxt = kg => (ctx.units() === 'us' ? `${Math.round(kg * 2.20462 / 5) * 5} lb` : `${Math.round(kg / 2.5) * 2.5} kg`);
+
+// The body details from Settings that starting weights scale with, as text for the prompt, or null.
+function bodyText() {
+  const p = ctx.store()?.profile;
+  if (!(p?.weightKg > 0)) return null;
+  const lean = p.bodyFat > 0 ? `, body fat ${p.bodyFat}% (lean mass ${Math.round(p.weightKg * (1 - p.bodyFat / 100))} kg)` : '';
+  return `bodyweight ${Math.round(p.weightKg)} kg${lean}${p.sex ? `, ${p.sex}` : ''}${p.age ? `, age ${p.age}` : ''}`;
+}
+const WEIGHT_RULES = `Starting weights: give each exercise "kg", a conservative working weight in kilograms for the first session,
+scaled to the lifter's lean mass and bodyweight using beginner-to-novice strength standards (e.g. Symmetric Strength,
+Strength Level, Rippetoe & Kilgore). Pick a load they can lift for the top of the rep range with 2–3 reps in reserve.
+For dumbbells give the weight of one dumbbell; for bodyweight exercises (pull-up, dip, push-up) use 0. Round to 2.5 kg.`;
+
+// Fills in starting weights for every exercise of the active split, keeping everything else.
+async function suggestWeights() {
+  const body = bodyText(), p = plan();
+  if (!body) { ctx.toast('Add your weight in Settings → Your details first.'); return; }
+  const sample = await Promise.resolve(window.claude?.use?.('sample')).catch(() => null);
+  if (!sample) { ctx.toast('Asking Claude isn’t available here.'); return; }
+  weighing = true; render();
+  const names = [...new Set(p.days.flatMap(d => d.exercises.map(x => `${x.name} (${x.reps} reps)`)))];
+  try {
+    const out = await sample.json(`You are an evidence-based strength coach. Lifter: ${body}. ${WEIGHT_RULES}
+Exercises:\n${names.join('\n')}\nReply with JSON only: {"Exercise name exactly as given, without the reps": kg number}`, { model: 'claude-haiku-5-5', modelTier: 'quick' });
+    const kgOf = n => { const k = Object.keys(out || {}).find(k => keyOf(k) === keyOf(n)); return k ? Number(out[k]) : 0; };
+    p.days.forEach(d => d.exercises.forEach(x => { x.kg = kgOf(x.name); }));
+    await writePlan(normalizePlan(p), savedList());
+    ctx.toast('Starting weights added. They show as hints when you log.');
+  } catch (e) { ctx.toast(e?.code === 'rate_limited' ? 'Too many requests. Try again in a minute.' : 'Claude couldn’t pick weights. Try again.'); }
+  weighing = false; render(); ctx.onPlanChange?.();
+}
+const askHtml = () => `<details class="disclose" id="split-ask"${asking ? ' open' : ''}><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>Ask Claude for a split</summary>
+  <div class="settings-form">
+    <p class="fine">Claude Haiku drafts a split with exercises from evidence-based training research (Jeff Nippard, Schoenfeld, Israetel, Helms). You can edit it before saving.</p>
+    <div class="field"><label for="split-ask-in">What do you want?</label><textarea id="split-ask-in" rows="3" maxlength="400" placeholder="4 days a week, intermediate, full gym, focus on chest and arms">${esc(asking?.q || '')}</textarea></div>
+    <label class="switch-row" for="split-ask-kg"><span><b>Suggest starting weights</b><span class="hint">From your weight and body fat in Settings</span></span><input type="checkbox" id="split-ask-kg" role="switch"${asking?.kg ? ' checked' : ''}></label>
+    <button type="button" class="btn btn-tinted btn-sm" data-act="ask"${asking?.busy ? ' disabled' : ''}>${asking?.busy ? 'Claude is writing your split…' : 'Generate split'}</button>
+    ${asking?.err ? `<p class="form-error" role="alert">${esc(asking.err)}</p>` : ''}
+  </div></details>`;
+
+async function askClaude() {
+  const q = $('split-ask-in')?.value.trim();
+  if (!q) { $('split-ask-in')?.focus(); return; }
+  const kg = !!$('split-ask-kg')?.checked, body = kg ? bodyText() : null;
+  if (kg && !body) { ctx.toast('Add your weight in Settings → Your details first.'); return; }
+  asking = { q, kg, busy: true };
+  render();
+  const sample = await Promise.resolve(window.claude?.use?.('sample')).catch(() => null);
+  if (!sample) { asking = { q, err: 'Asking Claude isn’t available here.' }; render(); return; }
+  try {
+    const raw = await sample.json(ASK_PROMPT + q + (body ? `\n\nLifter: ${body}.\n${WEIGHT_RULES} Add "kg" to every exercise object.` : ''), { model: 'claude-haiku-5-5', modelTier: 'quick' });
+    const p = normalizePlan({ ...raw, template: 'ai' });
+    if (!p?.days.length) throw new Error('empty');
+    asking = null;
+    await makeActive(p);
+    draft = structuredClone(p);
+    editing = true;
+    $('split-edit').hidden = true;
+    $('split-body').innerHTML = (raw.rationale ? `<p class="fine" style="margin-bottom:12px">${esc(String(raw.rationale).slice(0, 600))}</p>` : '') + editorHtml();
+    ctx.toast('Draft ready. Review it, then tap Done to save.');
+  } catch (e) {
+    asking = { q, err: e?.code === 'rate_limited' ? 'Too many requests. Try again in a minute.' : 'Claude couldn’t make a split. Try rewording.' };
+    render();
+  }
 }
 
 function editorHtml() {
   const p = draft;
   const opts = sel => `<option value="">Rest</option>${p.days.map(d => `<option value="${esc(d.id)}" ${d.id === sel ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}`;
   return `<div class="split-edit">
+    <div class="field"><label for="sp-name">Split name</label><input type="text" id="sp-name" class="sp-name" value="${esc(p.name)}" maxlength="40"></div>
     <fieldset class="split-assign"><legend>Each weekday</legend>
       ${p.week.map((id, i) => `<label class="split-wd-row"><span>${WEEKDAYS[i]}</span><select data-wd="${i}" aria-label="${WEEKDAYS[i]}">${opts(id)}</select></label>`).join('')}
     </fieldset>
@@ -154,7 +261,7 @@ export async function flush() {
   clearTimeout(saveTimer);
   if (!draft || !ctx.store()) return;
   const doc = normalizePlan({ ...draft, days: draft.days.map(d => ({ ...d, exercises: d.exercises.filter(x => x.name.trim()) })) });
-  try { await ctx.store().savePlan(doc); } catch (e) { ctx.toast(ctx.saveError(e)); }
+  try { await writePlan(doc, savedList()); } catch (e) { ctx.toast(ctx.saveError(e)); }
 }
 
 export function startEditing() {
@@ -169,16 +276,26 @@ async function onClick(e) {
   if (!b) return;
   if (b.dataset.tpl) {
     const t = TEMPLATES.find(x => x.id === b.dataset.tpl);
-    draft = t ? structuredClone({ template: t.id, days: t.days, week: t.week }) : { template: 'custom', days: [day('day-1', 'Day 1', [])], week: Array(7).fill(null) };
-    await flush();
-    if (!t) startEditing(); else { draft = null; ctx.toast(`${t.name} planned. Tap Edit split to change it.`); render(); ctx.onPlanChange?.(); }
+    await makeActive(normalizePlan(t ? structuredClone({ template: t.id, days: t.days, week: t.week }) : { template: 'custom', days: [day('day-1', 'Day 1', [])], week: Array(7).fill(null) }));
+    if (!t) startEditing(); else { ctx.toast(`${t.name} planned. Tap Edit split to change it.`); render(); ctx.onPlanChange?.(); }
     return;
+  }
+  if (b.dataset.act === 'ask') { askClaude(); return; }
+  if (b.dataset.act === 'weights') { suggestWeights(); return; }
+  if (b.dataset.act === 'new') { picking = true; render(); return; }
+  if (b.dataset.act === 'cancel-new') { picking = false; render(); return; }
+  if (b.dataset.act === 'switch') {
+    const saved = savedList(), i = Number(b.dataset.i), next = saved[i];
+    if (!next) return;
+    saved.splice(i, 1, plan());
+    try { await writePlan(next, saved); } catch (err) { ctx.toast(ctx.saveError(err)); }
+    render(); ctx.onPlanChange?.(); return;
   }
   const act = b.dataset.act, dEl = b.closest('.split-ed-day'), d = dEl ? draft.days[Number(dEl.dataset.d)] : null;
   if (act === 'done') { await flush(); editing = false; draft = null; render(); ctx.onPlanChange?.(); return; }
   if (act === 'delete-plan') {
     if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'Tap again to delete'; return; }
-    try { await ctx.store().savePlan(null); } catch (err) { ctx.toast(ctx.saveError(err)); }
+    try { await writePlan(null, savedList()); } catch (err) { ctx.toast(ctx.saveError(err)); }
     editing = false; draft = null; render(); ctx.onPlanChange?.(); return;
   }
   if (act === 'add-day') {
@@ -200,6 +317,7 @@ function onInput(e) {
   const t = e.target, dEl = t.closest('.split-ed-day'), d = dEl ? draft.days[Number(dEl.dataset.d)] : null;
   const x = t.closest('.sd-ex') ? d.exercises[Number(t.closest('.sd-ex').dataset.x)] : null;
   if (t.dataset.wd != null) draft.week[Number(t.dataset.wd)] = t.value || null;
+  else if (t.classList.contains('sp-name')) draft.name = t.value;
   else if (t.classList.contains('sd-name')) {
     d.name = t.value;
     // Keep the weekday choices' names current without redrawing the field being typed in.

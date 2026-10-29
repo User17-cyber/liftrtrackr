@@ -244,9 +244,9 @@ function exHtml(ex, i) {
       <input type="text" class="lx-name" list="lift-names" value="${esc(ex.name)}" maxlength="60" aria-label="Exercise name">
       <button type="button" class="remove-btn" data-act="rm-ex" aria-label="Remove ${esc(ex.name)}">${ICON_X}</button>
     </div>
-    ${pe ? `<p class="lx-plan">Plan: ${pe.sets} × ${esc(pe.reps)}</p>` : ''}
+    ${pe ? `<p class="lx-plan">Plan: ${pe.sets} × ${esc(pe.reps)}${pe.kg && !last ? ` · start at ${esc(wfmt(pe.kg))}` : ''}</p>` : ''}
     ${last ? `<p class="lx-last">Last time, ${esc(dateShort(last.date))}: ${esc(setsSummary(last.ex.sets))}</p>` : ''}
-    <div class="sets">${ex.sets.map((s, j) => setHtml(s, j, lastSets[j] || lastSets[lastSets.length - 1] || ex.sets[j - 1])).join('')}</div>
+    <div class="sets">${ex.sets.map((s, j) => setHtml(s, j, lastSets[j] || lastSets[lastSets.length - 1] || ex.sets[j - 1] || (pe?.kg ? { kg: pe.kg } : null))).join('')}</div>
     <p class="lx-win" aria-live="polite">${esc(winText(ex))}</p>
     <div class="lx-foot">
       <button type="button" class="btn btn-plain btn-sm" data-act="add-set">+ Add set</button>
