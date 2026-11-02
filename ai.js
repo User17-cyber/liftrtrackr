@@ -209,6 +209,31 @@ export async function analyzeMeal({ apiKey, model, prompt, images = [], tools, s
   catch { throw { code: final.stop_reason === 'tool_use' ? 'incomplete' : 'invalid_json' }; }
 }
 
+// The Coach tab's chat on Claude Sonnet 5.5, streamed. Resolves {text, truncated, usd}; rejects
+// {code, message}, with `text` holding what had arrived when a reply is cut off.
+const COACH = { id: 'claude-sonnet-5-5', price: { in: 2, out: 10, read: 0.2 } };
+export async function coachChat({ apiKey, system, messages, signal, onText }) {
+  let text = '';
+  try {
+    const stream = client(apiKey).beta.messages.stream({
+      model: COACH.id, max_tokens: 16000, output_config: { effort: 'medium' },
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages,
+      // On a safety-classifier decline, the API answers on its recommended model instead.
+      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    }, { signal });
+    for await (const ev of stream) {
+      if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') { text += ev.delta.text; onText(text); }
+    }
+    const final = await stream.finalMessage();
+    if (final.stop_reason === 'refusal') throw { code: 'refused' };
+    if (!text.trim()) throw { code: 'empty_completion' };
+    return { text, truncated: final.stop_reason === 'max_tokens', usd: costOf([final.usage || {}], COACH.price) };
+  } catch (e) {
+    const err = toAppError(e);
+    throw text && err.code !== 'refused' ? { ...err, text } : err;
+  }
+}
+
 export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();

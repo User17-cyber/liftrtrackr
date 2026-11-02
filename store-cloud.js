@@ -1,4 +1,4 @@
-// Where the log lives. Signed in on claude.ai, each person's profile, settings, meals, weigh-ins and lifting go to their own
+// Where the log lives. Signed in on claude.ai, each person's profile, settings, meals, weigh-ins, lifting and cardio go to their own
 // private subtree of the artifact's database (data/users/<id>/...), which nobody else can read.
 // Anywhere else the page falls back to this browser's localStorage.
 
@@ -23,11 +23,13 @@ function cloudStore(db, uid, onChange) {
   const daysCol = db.doc(`${base}/journal`).collection('days');
   // All weigh-ins live in one document: ~30 bytes each, so decades of daily entries fit.
   const weightsRef = db.doc(`${base}/weights`);
+  // Cardio sessions likewise, about 80 bytes each.
+  const cardioRef = db.doc(`${base}/cardio`);
   const prefsRef = db.doc(`${base}/prefs`);
   const favoritesRef = db.doc(`${base}/favorites`);
   const planRef = db.doc(`${base}/plan`);
   const liftsCol = db.doc(`${base}/training`).collection('sessions');
-  const state = { profile: null, days: {}, weights: null, prefs: null, favorites: null, plan: null, lifts: {}, profileLoaded: false };
+  const state = { profile: null, days: {}, weights: null, cardio: null, prefs: null, favorites: null, plan: null, lifts: {}, profileLoaded: false };
   const queues = new Map();
   // One write at a time per document.
   const enqueue = (key, fn) => {
@@ -43,6 +45,7 @@ function cloudStore(db, uid, onChange) {
     onChange({});
   }, fail);
 
+  cardioRef.onSnapshot(s => { state.cardio = s.exists ? s.data() : null; onChange({}); }, fail);
   prefsRef.onSnapshot(s => { state.prefs = s.exists ? s.data() : null; onChange({}); }, fail);
   favoritesRef.onSnapshot(s => { state.favorites = s.exists ? s.data() : null; onChange({}); }, fail);
   planRef.onSnapshot(s => { state.plan = s.exists ? s.data() : null; onChange({}); }, fail);
@@ -75,6 +78,7 @@ function cloudStore(db, uid, onChange) {
     get profileLoaded() { return state.profileLoaded; },
     get days() { return state.days; },
     get weights() { return state.weights; },
+    get cardio() { return state.cardio; },
     get lifts() { return state.lifts; },
     get prefs() { return state.prefs; },
     get favorites() { return state.favorites; },
@@ -130,6 +134,12 @@ function cloudStore(db, uid, onChange) {
       return enqueue('weights', () => weightsRef.set(doc))
         .catch(e => { state.weights = prev; onChange({}); throw e; });
     },
+    saveCardio(doc) {
+      const prev = state.cardio;
+      state.cardio = doc;
+      onChange({});
+      return enqueue('cardio', () => cardioRef.set(doc)).catch(e => { state.cardio = prev; onChange({}); throw e; });
+    },
     // A backup in the installed app's format. The page only keeps recent days live, so every day and
     // session is read here, a page at a time.
     async exportData() {
@@ -148,10 +158,10 @@ function cloudStore(db, uid, onChange) {
   };
 }
 
-const backup = s => ({ app: 'plate-ledger', version: 1, exportedAt: new Date().toISOString(), profile: s.profile || null, weights: s.weights || null, prefs: s.prefs || null, favorites: s.favorites || null, plan: s.plan || null, days: s.days || {}, lifts: s.lifts || {} });
+const backup = s => ({ app: 'plate-ledger', version: 1, exportedAt: new Date().toISOString(), profile: s.profile || null, weights: s.weights || null, cardio: s.cardio || null, prefs: s.prefs || null, favorites: s.favorites || null, plan: s.plan || null, days: s.days || {}, lifts: s.lifts || {} });
 
 function localStore(onChange) {
-  let saved = { profile: null, days: {}, weights: null, prefs: null, favorites: null, plan: null, lifts: {} };
+  let saved = { profile: null, days: {}, weights: null, cardio: null, prefs: null, favorites: null, plan: null, lifts: {} };
   try { saved = JSON.parse(localStorage.getItem(LS_KEY)) || saved; } catch { /* storage blocked */ }
   const persist = () => {
     try { localStorage.setItem(LS_KEY, JSON.stringify(saved)); return true; } catch { return false; }
@@ -163,6 +173,7 @@ function localStore(onChange) {
     get profileLoaded() { return true; },
     get days() { return saved.days; },
     get weights() { return saved.weights; },
+    get cardio() { return saved.cardio; },
     get lifts() { return (saved.lifts ||= {}); },
     get prefs() { return saved.prefs; },
     get favorites() { return saved.favorites; },
@@ -191,6 +202,11 @@ function localStore(onChange) {
     },
     async saveWeights(doc) {
       saved.weights = doc;
+      onChange({});
+      if (!persist()) throw { code: 'local_full', message: 'This browser refused to save.' };
+    },
+    async saveCardio(doc) {
+      saved.cardio = doc;
       onChange({});
       if (!persist()) throw { code: 'local_full', message: 'This browser refused to save.' };
     },

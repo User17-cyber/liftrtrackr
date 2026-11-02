@@ -1,4 +1,4 @@
-// The log lives on this device in IndexedDB: one record each for the profile and the weigh-ins,
+// The log lives on this device in IndexedDB: one record each for the profile, the weigh-ins and cardio,
 // one per day of meals ("day:YYYY-MM-DD") and one per day of lifting ("lift:YYYY-MM-DD"), plus favorites.
 // Everything is read into memory at start so the UI can render synchronously; each save writes
 // one record. Export/import gives a JSON backup.
@@ -28,7 +28,7 @@ function tx(db, mode, fn) {
 }
 
 export async function openStore(onChange) {
-  const state = { profile: null, weights: null, prefs: null, favorites: null, plan: null, days: {}, lifts: {} };
+  const state = { profile: null, weights: null, cardio: null, prefs: null, favorites: null, plan: null, days: {}, lifts: {} };
   let db = null;
   try {
     db = await openDb();
@@ -39,6 +39,7 @@ export async function openStore(onChange) {
     keys.forEach((k, i) => {
       if (k === 'profile') state.profile = values[i];
       else if (k === 'weights') state.weights = values[i];
+      else if (k === 'cardio') state.cardio = values[i];
       else if (k === 'prefs') state.prefs = values[i];
       else if (k === 'favorites') state.favorites = values[i];
       else if (k === 'plan') state.plan = values[i];
@@ -65,6 +66,7 @@ export async function openStore(onChange) {
     get profileLoaded() { return true; },
     get days() { return state.days; },
     get weights() { return state.weights; },
+    get cardio() { return state.cardio; },
     get lifts() { return state.lifts; },
     get prefs() { return state.prefs; },
     get favorites() { return state.favorites; },
@@ -75,6 +77,7 @@ export async function openStore(onChange) {
     },
     saveProfile(p) { return save('profile', p, v => { state.profile = v; }); },
     saveWeights(doc) { return save('weights', doc, v => { state.weights = v; }); },
+    saveCardio(doc) { return save('cardio', doc, v => { state.cardio = v; }); },
     savePrefs(p) { return save('prefs', p, v => { state.prefs = v; }); },
     saveFavorites(doc) { return save('favorites', doc, v => { state.favorites = v; }); },
     savePlan(doc) { return save('plan', doc, v => { state.plan = v; }); },
@@ -83,7 +86,7 @@ export async function openStore(onChange) {
     },
 
     exportData() {
-      return { app: 'plate-ledger', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, weights: state.weights, prefs: state.prefs, favorites: state.favorites, plan: state.plan, days: state.days, lifts: state.lifts };
+      return { app: 'plate-ledger', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, weights: state.weights, cardio: state.cardio, prefs: state.prefs, favorites: state.favorites, plan: state.plan, days: state.days, lifts: state.lifts };
     },
     // Replaces everything with a backup made by exportData().
     async importData(data) {
@@ -92,6 +95,7 @@ export async function openStore(onChange) {
         s.clear();
         if (data.profile) s.put(data.profile, 'profile');
         if (data.weights) s.put(data.weights, 'weights');
+        if (data.cardio) s.put(data.cardio, 'cardio');
         if (data.prefs) s.put(data.prefs, 'prefs');
         if (data.favorites) s.put(data.favorites, 'favorites');
         if (data.plan) s.put(data.plan, 'plan');
@@ -100,6 +104,7 @@ export async function openStore(onChange) {
       });
       state.profile = data.profile || null;
       state.weights = data.weights || null;
+      state.cardio = data.cardio || null;
       state.prefs = data.prefs || null;
       state.favorites = data.favorites || null;
       state.plan = data.plan || null;
@@ -111,8 +116,8 @@ export async function openStore(onChange) {
 }
 
 // Combines a backup with this device's log so nothing on either side is lost: meals match by id,
-// weigh-ins, tape measurements and lifting sessions by date (this device's version wins), exercises within a session and
-// favorites by name.
+// cardio sessions by id, weigh-ins, tape measurements and lifting sessions by date (this device's version wins),
+// exercises within a session and favorites by name.
 export function mergeBackup(cur, data) {
   const days = { ...(data.days || {}) };
   for (const [d, doc] of Object.entries(cur.days || {})) {
@@ -135,10 +140,13 @@ export function mergeBackup(cur, data) {
       tape: [...tapeByDay.values()].sort((a, b) => String(a.d).localeCompare(String(b.d))),
     }
     : null;
+  const cardioById = new Map((data.cardio?.entries || []).map(c => [c.id, c]));
+  for (const c of cur.cardio?.entries || []) cardioById.set(c.id, c);
+  const cardio = cardioById.size ? { entries: [...cardioById.values()].sort((a, b) => String(a.d).localeCompare(String(b.d))) } : null;
   const favs = new Map((data.favorites?.items || []).map(f => [key({ name: f.label }), f]));
   for (const f of cur.favorites?.items || []) favs.set(key({ name: f.label }), f);
   const favorites = favs.size ? { items: [...favs.values()] } : null;
-  return { ...data, profile: cur.profile || data.profile || null, prefs: cur.prefs || data.prefs || null, plan: cur.plan || data.plan || null, weights, favorites, days, lifts };
+  return { ...data, profile: cur.profile || data.profile || null, prefs: cur.prefs || data.prefs || null, plan: cur.plan || data.plan || null, weights, cardio, favorites, days, lifts };
 }
 
 // Checks a parsed backup file before anything is replaced.
@@ -149,6 +157,7 @@ export function validateBackup(data) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Array.isArray(doc?.entries)) return `The backup’s entry for ${d} is damaged.`;
   }
   if (data.weights && !Array.isArray(data.weights.entries)) return 'The backup’s weigh-ins are damaged.';
+  if (data.cardio && !Array.isArray(data.cardio.entries)) return 'The backup’s cardio log is damaged.';
   if (data.favorites && !Array.isArray(data.favorites.items)) return 'The backup’s favorites are damaged.';
   if (data.plan && !Array.isArray(data.plan.days)) return 'The backup’s training split is damaged.';
   for (const [d, doc] of Object.entries(data.lifts || {})) {

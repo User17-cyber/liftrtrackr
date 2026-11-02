@@ -28,6 +28,16 @@ export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, extraT
   return { reply };
 }
 
+// The Coach tab: Claude Sonnet 5.5, as the person asked, on the viewer's plan. Every turn is new, so
+// nothing is replayed from the short-term cache.
+export async function coachReply({ rules, data, turns, signal, onText }) {
+  const sample = await getSample();
+  if (!sample) throw { code: 'unavailable' };
+  return sample([{ role: 'user', content: `${rules}\n\n${data}` }, ...turns], {
+    model: 'claude-sonnet-5-5', effort: 'medium', cache: false, signal, onText: ({ text }) => onText(text),
+  });
+}
+
 const APP_URL = 'https://user17-cyber.github.io/liftrtrackr/';
 
 export function initPlatformSettings(ctx) {

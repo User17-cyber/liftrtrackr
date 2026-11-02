@@ -1,7 +1,7 @@
 // Installed app (GitHub Pages): data in this device's IndexedDB, photo analysis through the
 // Anthropic API with the key saved in Settings, plus Anthropic's web search for foods USDA lacks.
 // The claude.ai build swaps in platform-claude.js.
-import { analyzeMeal as callApi, blobToBase64 } from './ai.js';
+import { analyzeMeal as callApi, coachChat, blobToBase64 } from './ai.js';
 import { getApiKey, getModel, getWebLookup, getFdcKey, initDeviceSettings } from './device-settings.js';
 import { brandedTool } from './branded.js';
 
@@ -21,6 +21,14 @@ export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, extraT
     tools: [search, ...extraTools, brandedTool({ apiKey: getFdcKey(), onStep })],
     prompt: web => buildPrompt({ tools: true, web, submit: true, branded: true }),
   });
+}
+
+// The Coach tab. The log goes in as the first user turn so the instructions stay a cacheable prefix.
+export async function coachReply({ rules, data, turns, signal, onText }) {
+  const apiKey = getApiKey();
+  if (!apiKey) throw { code: 'no_key' };
+  if (navigator.onLine === false) throw { code: 'offline' };
+  return coachChat({ apiKey, system: rules, messages: [{ role: 'user', content: data }, ...turns], signal, onText });
 }
 
 export function initPlatformSettings(ctx) {

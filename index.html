@@ -17,6 +17,7 @@
 <meta name="theme-color" content="#f2f5f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1311" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="coach.css">
 <script src="boot-theme.js"></script>
 </head>
 <body>
@@ -28,7 +29,8 @@
       <button type="button" data-tab="calories" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21V3c-2 1.5-3 4-3 7 0 1.7 1.3 3 3 3"/></svg>Calories</button>
       <button type="button" data-tab="weight" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8.5 10.5a4 4 0 0 1 7 0M12 10.5l1.4-1.8"/></svg>Weight</button>
       <button type="button" data-tab="lifting" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Lifting</button>
-      <button type="button" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+      <button type="button" data-tab="coach" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Coach</button>
+    <button type="button" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
     </nav>
   </header>
   <div id="install-hint" class="install-hint" hidden>
@@ -207,6 +209,21 @@
             </div>
             <datalist id="lift-names"></datalist>
           </div>
+          <div class="card" id="cardio">
+            <div class="card-head"><h2>Cardio</h2></div>
+            <div id="cd-list"></div>
+            <form id="cd-form" class="cd-form" novalidate>
+              <div class="field"><label for="cd-type">Activity</label><select id="cd-type"></select></div>
+              <div class="field"><label for="cd-min">Minutes</label><input id="cd-min" type="number" inputmode="numeric" min="1" max="1440" step="1"></div>
+              <div class="field cd-wide"><span class="field-label" id="cd-effort-l">Effort</span><div class="seg" id="cd-effort" role="radiogroup" aria-labelledby="cd-effort-l"></div></div>
+              <div class="field" id="cd-dist-field"><label for="cd-dist">Distance <span class="muted">(optional)</span></label><div class="field-row"><input id="cd-dist" type="number" inputmode="decimal" min="0" step="0.01"><span class="u" id="cd-dist-unit">km</span></div></div>
+              <div class="field"><label for="cd-hr">Avg heart rate <span class="muted">(optional)</span></label><div class="field-row"><input id="cd-hr" type="number" inputmode="numeric" min="40" max="230" step="1"><span class="u">bpm</span></div></div>
+              <button class="btn btn-tinted cd-wide" type="submit">Add cardio</button>
+              <p id="cd-error" class="form-error cd-wide" role="alert" hidden></p>
+            </form>
+            <p id="cd-week" class="fine cd-week"></p>
+            <p class="fine">Calories are estimates above what you’d burn at rest. They aren’t added to your calorie target, because your activity level already counts regular exercise.</p>
+          </div>
           <div class="card" id="lift-cal">
             <div class="card-head"><h2>Calendar</h2><div class="seg seg-inline" id="cal-mode" role="group" aria-label="Calendar view"></div></div>
             <div class="cal-nav">
@@ -233,6 +250,23 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Coach -->
+    <section class="view" id="view-coach" aria-label="Coach" hidden>
+      <div class="view-head"><h1>Coach</h1><button type="button" class="link-btn" id="coach-clear" hidden>New chat</button></div>
+      <p class="view-sub">Ask about training, cardio or diet. Your coach reads your log.</p>
+      <div class="card coach-card">
+        <div id="coach-log" class="coach-log" aria-live="polite"></div>
+        <div id="coach-starters" class="coach-starters"></div>
+        <form id="coach-form" class="coach-form">
+          <label class="visually-hidden" for="coach-input">Message to your coach</label>
+          <textarea id="coach-input" rows="2" maxlength="4000" placeholder="Ask your coach…" enterkeyhint="send"></textarea>
+          <button class="btn btn-primary" type="submit" id="coach-send">Send</button>
+          <button class="btn btn-plain" type="button" id="coach-stop" hidden>Stop</button>
+        </form>
+        <p id="coach-note" class="fine coach-note"></p>
       </div>
     </section>
 
@@ -366,6 +400,7 @@
     <button type="button" data-tab="calories" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21V3c-2 1.5-3 4-3 7 0 1.7 1.3 3 3 3"/></svg>Calories</button>
     <button type="button" data-tab="weight" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8.5 10.5a4 4 0 0 1 7 0M12 10.5l1.4-1.8"/></svg>Weight</button>
     <button type="button" data-tab="lifting" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Lifting</button>
+    <button type="button" data-tab="coach" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Coach</button>
     <button type="button" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
   </nav>
 </div>

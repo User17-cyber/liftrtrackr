@@ -8,6 +8,8 @@ import { initBodyFat, currentBodyFat } from './bodyfat.js';
 import { initLifting } from './lifting.js';
 import { initCalories, dayDoc, dayTotals } from './calories.js';
 import { initWeekly } from './weekly.js';
+import { initCardio } from './cardio.js';
+import { initCoach } from './coach.js';
 import { initProfile } from './profile.js';
 import { initTargets } from './targets.js';
 import { initAccuracySettings } from './accuracy.js';
@@ -15,7 +17,7 @@ import { initAppearance, currentPrefs, render as renderAppearance } from './appe
 import { openStore, initPlatformSettings, kind } from './platform.js';
 
 const $ = id => document.getElementById(id);
-const TABS = ['calories', 'weight', 'lifting', 'settings'];
+const TABS = ['calories', 'weight', 'lifting', 'coach', 'settings'];
 const TAB_KEY = 'liftrtrackr-tab';
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -23,7 +25,7 @@ const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); r
 const todayISO = () => iso(new Date());
 
 const state = { date: todayISO(), store: null, tab: initialTab() };
-let weekly = null, analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, targets = null, accuracy = null, toastTimer = null;
+let cardio = null, coach = null, weekly = null, analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, targets = null, accuracy = null, toastTimer = null;
 let renderQueued = false, pendingRender = false;
 
 function initialTab() {
@@ -66,7 +68,8 @@ function renderActive() {
   renderAppearance();
   if (state.tab === 'calories') { calories?.render(); weekly?.render(); }
   else if (state.tab === 'weight') { weight?.render(); bodyfat?.render(); }
-  else if (state.tab === 'lifting') lifting?.render();
+  else if (state.tab === 'lifting') { lifting?.render(); cardio?.render(); }
+  else if (state.tab === 'coach') coach?.render();
   else { profile?.render(); targets?.render(); accuracy?.render(); }
   analyzer?.refresh();
 }
@@ -177,6 +180,8 @@ async function boot() {
   lifting = initLifting({ ...base, date: () => state.date, setDate });
   calories = initCalories({ ...base, date: () => state.date, setDate, measured: () => weight.measured(), goTo: setTab });
   weekly = initWeekly(base);
+  cardio = initCardio({ ...base, date: () => state.date });
+  coach = initCoach(base);
   initPlatformSettings({ ...base, onRestore: () => { if (state.store?.profile) profile.fill(state.store.profile); renderActive(); } });
 
   document.addEventListener('click', e => {
