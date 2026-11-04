@@ -92,7 +92,7 @@ function hints() {
   $('tg-kcal').placeholder = fromMacros != null ? fmt(fromMacros) : est ? fmt(Math.round(est.target / 10) * 10) : '';
   $('tg-kcal-hint').textContent = v.kcal == null && fromMacros != null ? `Blank uses ${fmt(fromMacros)} kcal, counted from your macros.`
     : est ? `Estimated from your details: ${fmt(Math.round(est.target / 10) * 10)} kcal.` : 'Add your details to get an estimate, or set your own.';
-  const ranges = macroRanges(kcal || 2000, est?.protein);
+  const ranges = macroRanges(kcal || 2000, est?.protein, est?.amdr);
   for (const k of ['protein', 'carb', 'fat']) $(FIELD[k]).placeholder = `${fmt(ranges[k].min)}–${fmt(ranges[k].max)}`;
   const lines = [];
   if (all) {

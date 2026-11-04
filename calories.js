@@ -72,7 +72,7 @@ function renderSummary() {
   const kv = [['Eaten', `${fmt(t.kcal)}`]];
   if (target) kv.push([tg.source === 'estimate' ? 'Target' : 'Your target', fmt(target)]);
   if (maint && maint !== target) kv.push(['Maintenance', fmt(maint)]);
-  const ref = target || 2000, ranges = macroRanges(ref, est?.protein);
+  const ref = target || 2000, ranges = macroRanges(ref, est?.protein, est?.amdr);
   const macros = MACROS.map(([k, key, label]) => {
     const g = t[k], r = ranges[k], a = AMDR[k], goal = tg.macros[k];
     const share = t.kcal ? Math.round((g * a.kcalPerG / t.kcal) * 100) : 0;
@@ -242,20 +242,20 @@ function renderTdee() {
     return;
   }
   const b = est.blend;
-  const rows = est.equations.map(e => `<tr class="${e.primary ? 'primary' : ''}"><td>${e.name}${e.primary ? ' (used)' : ''}</td><td>${fmt(r10(e.bmr))}</td><td>${fmt(r10(e.tdee))}</td></tr>`).join('');
+  const rows = est.equations.map(e => `<tr class="${e.primary ? 'primary' : ''}"><td>${e.name}${e.primary ? ' (used)' : ''}</td><td>${e.bmr == null ? '—' : fmt(r10(e.bmr))}</td><td>${fmt(r10(e.tdee))}</td></tr>`).join('');
   const target = r10(est.target), maint = r10(est.maintenance);
-  const goal = est.goal.label.charAt(0).toLowerCase() + est.goal.label.slice(1);
+  const goal = est.youthCapped ? 'lose about 0.25 kg (½ lb) a week' : est.goal.label.charAt(0).toLowerCase() + est.goal.label.slice(1);
   out.innerHTML = `<div class="tdee">
     <div class="big-figure"><b>${fmt(maint)}</b><span class="muted">kcal a day, ${b ? 'from your log and the equations' : 'estimated'}</span></div>
-    <p class="fine">The equations range from ${fmt(r10(est.low))} to ${fmt(r10(est.high))} kcal. Any one person can differ by about 10%.${est.trains ? ` You lift regularly, so this uses ${esc(est.used.name)}, which fits trained people better than Mifflin-St Jeor.` : ''}${ctx.store()?.profile?.autoWeight ? ' Your weight updates from your latest weigh-in.' : ''}</p>
+    <p class="fine">The equations range from ${fmt(r10(est.low))} to ${fmt(r10(est.high))} kcal. Any one person can differ by about 10%.${est.youth ? ' Under 19 this uses the National Academies’ 2023 equation for ages 14–18, built from measured energy use in teens and including growth. Adult equations tend to underestimate teens.' : est.trains ? ` You lift regularly, so this uses ${esc(est.used.name)}, which fits trained people better than Mifflin-St Jeor.` : ''}${ctx.store()?.profile?.autoWeight ? ' Your weight updates from your latest weigh-in.' : ''}</p>
     ${b ? `<div class="pill-box">Your meals and weigh-ins measure <b>${fmt(r10(b.measured))} kcal</b> over ${b.span} days; the equation gives ${fmt(r10(b.formula))}. Maintenance leans ${Math.round(b.share * 100)}% on your log, and more as further weeks narrow its range.</div>` : ''}
     <div class="pill-box">${tg.source !== 'estimate' ? `Your own target: <b>${fmt(tg.kcal)} kcal</b>, ${fmt(Math.abs(tg.kcal - maint))} ${tg.kcal >= maint ? 'above' : 'below'} estimated maintenance. <button type="button" class="link-btn" data-goto="settings" data-anchor="targets">Change</button>`
       : est.goal.delta === 0 ? `Daily target: <b>${fmt(target)} kcal</b>, the same as maintenance.`
-      : `Target to ${esc(goal)}: <b>${fmt(target)} kcal</b>.${est.floored ? ' Held at the usual minimum for unsupervised dieting.' : ''}`}</div>
+      : `Target to ${esc(goal)}: <b>${fmt(target)} kcal</b>.${est.youthCapped ? ' Your goal is faster, but under 19 the deficit is held here: while still growing, maintenance or a small deficit is advised over faster loss.' : ''}${est.floored ? ' Held at the usual minimum for unsupervised dieting.' : ''}`}</div>
     <details class="disclose">
       <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>How this is calculated</summary>
       <table class="eq-table"><thead><tr><th>Equation</th><th>Resting</th><th>× ${est.factor}</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}).${est.bodyFat != null ? ` Lean-mass equations use ${fmt(est.bodyFat, 1)}% body fat${ctx.store()?.profile?.bodyFat > 0 ? '' : ', from your latest tape measurements'}.` : ''} With 6 or more workouts in the last 4 weeks, Cunningham (with body fat) or ten Haaf’s athlete equation (ages 18–35) is used: in recreational athletes both were within 10% for about 4 in 5 people (ten Haaf & Weijs 2014). Log meals and weigh-ins for about four weeks and the Weight tab measures your real maintenance; the two are then combined, each weighted by how certain it is.</p>
+      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}). NASEM 2023 gives the day’s total directly, from doubly labelled water studies, for its matching activity category.${est.youth ? ' Ages 16–18 also add 20 kcal a day for growth. If you lift, Reale’s equation, measured in teen athletes, is shown as a cross-check.' : ''}${est.bodyFat != null ? ` Lean-mass equations use ${fmt(est.bodyFat, 1)}% body fat${ctx.store()?.profile?.bodyFat > 0 ? '' : ', from your latest tape measurements'}.` : ''} With 6 or more workouts in the last 4 weeks, Cunningham (with body fat) or ten Haaf’s athlete equation (ages 18–35) is used for adults: in recreational athletes both were within 10% for about 4 in 5 people (ten Haaf & Weijs 2014). Log meals and weigh-ins for about four weeks and the Weight tab measures your real maintenance; the two are then combined, each weighted by how certain it is.</p>
     </details>
   </div>`;
 }

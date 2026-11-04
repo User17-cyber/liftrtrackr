@@ -3,7 +3,7 @@
 // 1RM = weight × (1 + reps / 30), which is reasonable up to about 12 reps; higher-rep sets are left
 // out of the estimate. Each exercise shows what to aim for (progression.js), and blank set rows hint
 // those numbers. The split planner, calendar and rest timer live in their own modules.
-import { LB_PER_KG } from './metabolism.js';
+import { LB_PER_KG, isYouth } from './metabolism.js';
 import { timeChart, dayAtPointer, hoverAt, nearest, dayNum } from './charts.js';
 import { bodyweightSeries } from './weight.js';
 import { initSplit, startEditing, normalizePlan, plannedFor, dayById } from './split.js';
@@ -241,7 +241,7 @@ function exHtml(ex, i) {
   const lastSets = last?.ex.sets.filter(s => s.reps > 0) || [];
   const best = bestText(ex);
   const pe = planFor(ex);
-  const nx = nextFor(sessions(), ex.name, draft.date, pe, unit());
+  const nx = nextFor(sessions(), ex.name, draft.date, pe, unit(), { youth: isYouth(ctx.store()?.profile?.age) });
   const aim = nx ? `${nx.sets} × ${nx.reps}${nx.kg > 0 ? ` at ${wfmt(nx.kg)}` : ' reps'}` : '';
   const hintFor = j => (nx && j < nx.sets ? { kg: nx.kg, reps: nx.reps } : lastSets[j] || lastSets[lastSets.length - 1] || ex.sets[j - 1] || (pe?.kg ? { kg: pe.kg } : null));
   return `<div class="lx" data-x="${i}">

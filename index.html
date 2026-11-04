@@ -307,7 +307,7 @@
                 </div>
               </div>
               <div class="two">
-                <div class="field"><label for="pf-age">Age</label><div class="field-row"><input id="pf-age" type="number" inputmode="numeric" min="18" max="100" step="1"><span class="u">yrs</span></div></div>
+                <div class="field"><label for="pf-age">Age</label><div class="field-row"><input id="pf-age" type="number" inputmode="numeric" min="16" max="100" step="1"><span class="u">yrs</span></div></div>
                 <div class="field"><label for="pf-weight">Weight</label><div class="field-row"><input id="pf-weight" type="number" inputmode="decimal" step="0.1"><span class="u" id="pf-weight-u">kg</span></div><div class="hint" id="pf-weight-hint" hidden>From your latest weigh-in</div></div>
               </div>
               <label class="switch-row" for="pf-auto"><span><b>Update from my weigh-ins</b><span class="hint">When on, your most recent weigh-in sets the weight here, so your maintenance and calorie target recalculate on their own.</span></span><input type="checkbox" id="pf-auto" role="switch"></label>
@@ -359,7 +359,7 @@
           <div class="card" id="backup-card" hidden></div>
           <div class="card" id="sources">
             <div class="card-head"><h2>About</h2></div>
-            <p class="fine">Nutrients from national food composition databases (USDA, Canada, UK, France, Australia, Norway, Sweden, Switzerland and Japan) and, for packaged foods, product labels from Open Food Facts; foods identified by Claude. Every table is converted to the same units: per 100 g, energy in kcal, nutrients in grams (sodium in mg), carbohydrate as total carbohydrate. Energy from the Mifflin-St Jeor equation (lean-mass and athlete equations once you lift regularly), combined with your own meals and weigh-ins once you have the data. Lifting aims follow double progression. Estimates for tracking, not medical advice.</p>
+            <p class="fine">Nutrients from national food composition databases (USDA, Canada, UK, France, Australia, Norway, Sweden, Switzerland and Japan) and, for packaged foods, product labels from Open Food Facts; foods identified by Claude. Every table is converted to the same units: per 100 g, energy in kcal, nutrients in grams (sodium in mg), carbohydrate as total carbohydrate. Energy from the Mifflin-St Jeor equation (lean-mass and athlete equations once you lift regularly; for ages 16–18 the National Academies’ 2023 adolescent equation), combined with your own meals and weigh-ins once you have the data. Lifting aims follow double progression. Estimates for tracking, not medical advice.</p>
             <details class="disclose">
               <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>Sources</summary>
               <ol>
@@ -378,10 +378,13 @@
                 <li>Mifflin MD, St Jeor ST, et al. <i>Am J Clin Nutr</i> 1990;51:241–7. Accuracy review: Frankenfield D, et al. <i>J Am Diet Assoc</i> 2005;105:775–89.</li>
                 <li>Roza AM, Shizgal HM (revised Harris-Benedict). <i>Am J Clin Nutr</i> 1984;40:168–82. Katch-McArdle: 370 + 21.6 × lean mass (kg).</li>
                 <li>Institute of Medicine, <i>Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty Acids, Cholesterol, Protein, and Amino Acids</i>, 2005.</li>
+                <li>National Academies of Sciences, Engineering, and Medicine. <i>Dietary Reference Intakes for Energy</i>. Washington, DC: National Academies Press, 2023 (total energy equations from doubly labelled water, ages 3–18 and adults; 20 kcal/day for growth at 14–18).</li>
+                <li>Teen athletes: Reale RJ, et al. <i>Int J Sport Nutr Exerc Metab</i> 2020;30:249–57 (resting energy equation for adolescent athletes). Desbrow B. Youth athlete development and nutrition. <i>Sports Med</i> 2021;51(Suppl 1):3–12 (adult equations underestimate teens; about 1.5 g/kg protein; maintenance preferred over weight loss while growing). Mountjoy M, et al. IOC consensus on REDs. <i>Br J Sports Med</i> 2023;57:1073–97. Ages 4–18 macronutrient ranges and 0.85 g/kg protein RDA at 14–18: Institute of Medicine, 2005.</li>
                 <li>Cunningham JJ. <i>Am J Clin Nutr</i> 1980;33:2372–4: 500 + 22 × lean mass (kg). ten Haaf T, Weijs PJM. <i>PLoS One</i> 2014;9:e108460 (resting energy in recreational athletes; weight-based equation).</li>
                 <li>Weight trend: exponentially smoothed average, 10% per day, after Walker J, <i>The Hacker's Diet</i> (1991). Energy in each kilogram of weight change from body fat, by the revised Forbes relation: lean share 10.4 / (10.4 + fat kg), 7.6 MJ/kg lean and 39.5 MJ/kg fat (Hall KD, <i>Int J Obes</i> 2008;32:573–6); 7,700 kcal per kg without a body fat figure.</li>
                 <li>Protein for lifting: 1.6 g/kg a day, up to 2.2 (Morton RW, et al. <i>Br J Sports Med</i> 2018;52:376–84); 2.3–3.1 g/kg of lean mass while losing weight (Helms ER, et al. <i>Int J Sport Nutr Exerc Metab</i> 2014;24:127–38).</li>
                 <li>Load progression: a 2–10% increase once the target reps are beaten by one or two (Ratamess NA, et al. ACSM position stand. <i>Med Sci Sports Exerc</i> 2009;41:687–708). Deloads: Bell L, et al. <i>Sports Med Open</i> 2023;9:87.</li>
+                <li>Lifting under 19: Stricker PR, Faigenbaum AD, McCambridge TM. Resistance training for children and adolescents. <i>Pediatrics</i> 2020;145:e20201011 (American Academy of Pediatrics: 2–4 sets of 6–12 reps up to 80% of 1RM, loads raised 5–10% at a time, technique first). Lloyd RS, et al. International consensus on youth resistance training. <i>Br J Sports Med</i> 2014;48:498–505.</li>
                 <li>Strength and size: Currier BS, et al. ACSM position stand. <i>Med Sci Sports Exerc</i> 2026;58:851–72 (heavy loads, 2+ days a week, 10+ sets per muscle a week).</li>
                 <li>Estimated one-rep max: Epley B, <i>Poundage Chart</i>, Boyd Epley Workout, 1985: weight × (1 + reps / 30).</li>
                 <li>Weekly sets per muscle: Schoenfeld BJ, Ogborn D, Krieger JW. <i>J Sports Sci</i> 2017;35:1073–82 (dose-response of weekly sets and muscle growth).</li>

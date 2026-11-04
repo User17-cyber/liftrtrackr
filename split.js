@@ -4,6 +4,7 @@
 // Exercises keep the order set here (drag them to reorder), which is the order a session started
 // from the plan lists them.
 import { sortable } from './drag-sort.js';
+import { isYouth } from './metabolism.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -179,6 +180,15 @@ scaled to the lifter's lean mass and bodyweight using beginner-to-novice strengt
 Strength Level, Rippetoe & Kilgore). Pick a load they can lift for the top of the rep range with 2–3 reps in reserve.
 For dumbbells give the weight of one dumbbell; for bodyweight exercises (pull-up, dip, push-up) use 0. Round to 2.5 kg.`;
 
+// Under 19: American Academy of Pediatrics clinical report (Stricker, Faigenbaum & McCambridge,
+// Pediatrics 2020) and the international youth resistance training consensus (Lloyd et al., BJSM 2014).
+const YOUTH_RULES = `The lifter is under 19 and may still be growing. Follow the American Academy of Pediatrics (2020) and the
+international consensus on youth resistance training (Lloyd et al. 2014): technique first, under qualified supervision where
+possible; mostly 2–4 sets of 6–12 reps at up to about 80% of 1RM, multi-joint lifts first; heavier sets under 6 reps only
+for compound lifts the lifter already performs with solid technique; raise loads 5–10% at a time. Well-supervised training
+is safe for growth plates, so do not avoid compound or free-weight lifts. Pick starting weights at the light end.`;
+const youthRules = () => (isYouth(ctx.store()?.profile?.age) ? `\n${YOUTH_RULES}` : '');
+
 // Fills in starting weights for every exercise of the active split, keeping everything else.
 async function suggestWeights() {
   const body = bodyText(), p = plan();
@@ -188,7 +198,7 @@ async function suggestWeights() {
   weighing = true; render();
   const names = [...new Set(p.days.flatMap(d => d.exercises.map(x => `${x.name} (${x.reps} reps)`)))];
   try {
-    const out = await sample.json(`You are an evidence-based strength coach. Lifter: ${body}. ${WEIGHT_RULES}
+    const out = await sample.json(`You are an evidence-based strength coach. Lifter: ${body}. ${WEIGHT_RULES}${youthRules()}
 Exercises:\n${names.join('\n')}\nReply with JSON only: {"Exercise name exactly as given, without the reps": kg number}`, { model: 'claude-haiku-5-5', modelTier: 'quick' });
     const kgOf = n => { const k = Object.keys(out || {}).find(k => keyOf(k) === keyOf(n)); return k ? Number(out[k]) : 0; };
     p.days.forEach(d => d.exercises.forEach(x => { x.kg = kgOf(x.name); }));
@@ -216,7 +226,7 @@ async function askClaude() {
   const sample = await Promise.resolve(window.claude?.use?.('sample')).catch(() => null);
   if (!sample) { asking = { q, err: 'Asking Claude isn’t available here.' }; render(); return; }
   try {
-    const raw = await sample.json(ASK_PROMPT + q + (body ? `\n\nLifter: ${body}.\n${WEIGHT_RULES} Add "kg" to every exercise object.` : ''), { model: 'claude-haiku-5-5', modelTier: 'quick' });
+    const raw = await sample.json(ASK_PROMPT + q + (body ? `\n\nLifter: ${body}.\n${WEIGHT_RULES} Add "kg" to every exercise object.` : '') + youthRules(), { model: 'claude-haiku-5-5', modelTier: 'quick' });
     const p = normalizePlan({ ...raw, template: 'ai' });
     if (!p?.days.length) throw new Error('empty');
     asking = null;
