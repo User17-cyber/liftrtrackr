@@ -16,6 +16,8 @@ export function describeMeal(items, nutrientsOf) {
       : c.origin === 'stated' ? 'the person\'s own numbers'
       : c.origin === 'label' ? `numbers read from the package label${c.brand ? ` (${c.brand})` : ''}`
       : c.origin === 'web' ? `numbers from ${c.urlTitle || 'a web page'}`
+      : c.origin === 'typed' || c.origin === 'favorite' ? 'numbers the person entered'
+      : c.origin === 'logged' ? 'numbers saved when the meal was logged'
       : 'Claude\'s knowledge of the label (unverified)';
     return `${i + 1}. "${it.label}": ${src}, ${it.grams} g, about ${fmt(nutrientsOf(it).kcal)} kcal`;
   }).join('\n');

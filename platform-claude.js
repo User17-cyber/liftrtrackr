@@ -16,6 +16,7 @@ export async function analyzeMeal({ buildPrompt, imageBlobs = [], search, extraT
   if (!sample) throw { code: 'unavailable' };
   const limits = await sample.limits().catch(() => null);
   if (imageBlobs.length && !limits?.images) throw { code: 'images_unavailable' };
+  if (imageBlobs.length > (limits?.images?.maxCount ?? Infinity)) throw { code: 'too_many_images', max: limits.images.maxCount };
   const useTools = !!limits?.tools;
   const options = { signal };
   // The person chose Thorough analysis in Settings: the most capable model, reasoning longer.

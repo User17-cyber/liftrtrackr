@@ -8,7 +8,7 @@ import { getFood, search, searchPackaged, findBarcode, getPortions, datasetName,
 import { resolveAddons } from './accuracy.js';
 
 const clampG = g => Math.min(3000, Math.max(1, Math.round(g)));
-const ORIGIN_CHIP = { web: 'Web', label: 'Label', knowledge: 'Claude', stated: 'You' };
+const ORIGIN_CHIP = { web: 'Web', label: 'Label', knowledge: 'Claude', stated: 'You', typed: 'You', favorite: 'Favorite', logged: 'Logged' };
 const numOrNull = v => (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
 
 /* ---------- prompts ---------- */
@@ -316,6 +316,9 @@ export function sourceInfo(it) {
     }
     const text = c.origin === 'web' ? c.urlTitle || 'Web source'
       : c.origin === 'label' ? 'Read from the package label in your photo'
+      : c.origin === 'typed' ? 'Entered by you'
+      : c.origin === 'favorite' ? 'Saved favorite'
+      : c.origin === 'logged' ? c.urlTitle || 'Numbers as logged'
       : 'From Claude’s knowledge of the label, unverified: check the package';
     return { chip: ORIGIN_CHIP[c.origin], text: `${c.brand ? `${c.brand} · ` : ''}${text}`, href: c.origin === 'web' ? c.url : null };
   }

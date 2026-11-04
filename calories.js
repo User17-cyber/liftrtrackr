@@ -146,7 +146,7 @@ function mealHtml(e) {
       <div class="md-macros">Protein ${fmt(e.totals?.protein)} g · Carbs ${fmt(e.totals?.carb)} g · Fat ${fmt(e.totals?.fat)} g</div>
       <div class="meal-tools">${confirming
         ? '<span>Delete this meal?</span><button type="button" class="link-btn danger" data-act="delete-yes">Delete</button><button type="button" class="link-btn" data-act="delete-no">Keep it</button>'
-        : '<button type="button" class="link-btn danger" data-act="delete">Delete meal</button>'}</div>
+        : '<button type="button" class="link-btn" data-act="edit">Edit meal or add photos</button><button type="button" class="link-btn danger" data-act="delete">Delete meal</button>'}</div>
     </div>
   </article>`;
 }
@@ -170,6 +170,7 @@ async function onMealClick(ev) {
   if (!btn) return;
   const id = btn.closest('.meal').dataset.id, act = btn.dataset.act, date = ctx.date();
   if (act === 'toggle') { openMeal = openMeal === id ? null : id; confirmDelete = null; }
+  if (act === 'edit') { const e = dayDoc(ctx.store(), date).entries.find(x => x.id === id); if (e) ctx.editMeal(date, e); return; }
   if (act === 'delete') confirmDelete = id;
   if (act === 'delete-no') confirmDelete = null;
   if (act === 'fav') await toggleFavorite(dayDoc(ctx.store(), date).entries.find(e => e.id === id)?.items?.[Number(btn.dataset.i)]);

@@ -1,14 +1,17 @@
 // Photo → foods. Claude identifies each food and searches the bundled food tables with a page tool;
 // the page computes every nutrient value. platform.js decides how Claude is reached: the viewer's own
 // Claude plan on claude.ai, or the API key saved on this device in the installed app.
-import { getFood, search, searchPackaged, loadPackaged, getPortions, nutrientsFor, sumNutrients, datasetName, tokens } from './usda.js';
+import { getFood, getPortions, sumNutrients } from './usda.js';
+import { finderList, openFinder, addPackaged } from './finder.js';
 import { itemNutrients, itemHtml, macroLine, totalsHtml, addonsHtml, warningsHtml } from './meal-view.js';
 import { promptContext, personalContext, accuracyPrefs, applyCalibration, recordCorrections, mergeEstimates } from './accuracy.js';
-import { analyzeMeal, canSearchWeb, kind } from './platform.js';
-import { buildPrompt, buildLookupPrompt, buildRefinePrompt, searchTool, packagedTools, normalize, customNutrients, applyStated, statedCalories } from './food-ai.js';
+import { analyzeMeal, canSearchWeb } from './platform.js';
+import { SETTINGS_CODES, errorText } from './analyze-errors.js';
+import { buildPrompt, buildLookupPrompt, buildRefinePrompt, searchTool, packagedTools, normalize, applyStated, statedCalories } from './food-ai.js';
 import { describeMeal, mergeRefined } from './refine.js';
 import { initQuickAdd } from './quick-add.js';
-import { initPhotos, getPhotos, clearPhotos, renderPhotos } from './photos.js';
+import { initPhotos, getPhotos, clearPhotos, renderPhotos, photosHtml, wirePhotoControls } from './photos.js';
+import { fromLogged, toLogged, roundN } from './meal-edit.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,30 +21,8 @@ const stepFor = g => (g < 30 ? 5 : g < 200 ? 10 : 25);
 export const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
 const ICON_CAMERA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
-const ERRORS = {
-  no_key: 'Add your Anthropic API key in Settings to analyze photos. Searching foods works without one.',
-  unavailable: 'Photo analysis works when this page is open on claude.ai and you are signed in. You can still search foods.',
-  not_granted: 'Claude access was declined for this page, so photo analysis is off. You can still search foods.',
-  sampling_disabled: 'Claude is not available on this account, so photo analysis is off. You can still search foods.',
-  session_expired: 'Your claude.ai session expired. Sign in again, then retry.',
-  image_rejected: 'Claude could not use that image. Try a JPEG or PNG under 20 MB.',
-  images_unavailable: 'This view cannot send photos to Claude. Describe the meal instead, or search foods.',
-  empty_completion: 'Claude returned nothing. Try again, perhaps with a short description.',
-  prompt_too_large: 'That description is too long. Shorten it and try again.',
-  bad_key: 'Anthropic rejected your API key. Check it in Settings.',
-  no_access: 'Your API key can’t use this model. Check its permissions in the Anthropic Console, or pick another model in Settings.',
-  no_model: 'Your Anthropic account doesn’t have access to this model. Pick another one in Settings.',
-  rate_limited: kind === 'claude'
-    ? 'You’ve reached your Claude usage limit for now, or sent several requests in a row. Limits reset within a few hours; meanwhile you can enter calories and macros yourself or search foods.'
-    : 'Anthropic is rate-limiting your key, or its spend limit was reached. Wait a minute, then try again.',
-  offline: 'Couldn’t reach Anthropic. Check your connection; you can still search foods.',
-  refused: 'Claude declined to analyze this. Try a different photo or description.',
-  truncated: 'Claude’s answer was cut off. Try again, or describe fewer foods at once.',
-  incomplete: 'Claude didn’t finish matching foods. Try again, or add details in the text box.',
-  invalid_json: 'Claude’s answer couldn’t be read. Analyze again to retry.',
-  bad_request: 'The request was rejected. Try a different photo, or a JPEG or PNG under 20 MB.',
-};
-const SETTINGS_CODES = new Set(['no_key', 'bad_key', 'no_access', 'no_model']);
+// A refine with new photos and nothing typed.
+const PHOTO_CORRECTION = 'I added photos of this meal. Use them to check each food and its amount, and change only what the photos show differently.';
 
 let opts, result = null, ctl = null, timer = null, t0 = 0, running = false, mealChoice = 'lunch';
 
@@ -53,10 +34,10 @@ export function defaultMeal(d = new Date()) {
 export function initAnalyzer(options) {
   opts = options;
   initPhotos({
-    showError, hideError, active: () => !$('capture').hidden || result?.source === 'manual',
+    showError, hideError, active: () => !$('capture').hidden || !!result,
     onChange() {
-      // A photo added while building a meal by hand becomes that meal's picture.
-      if (result?.source === 'manual') { result.thumb = photo()?.thumb || null; result.photoUrl = photo()?.url || null; renderResult(); }
+      // Photos added while reviewing are for refining; the first is the meal's picture.
+      if (result) { syncResultPhoto(); renderResultPhotos(); }
       renderCapture();
     },
   });
@@ -68,11 +49,13 @@ export function initAnalyzer(options) {
   $('actionbar').addEventListener('click', onBarClick);
   $('actionbar').addEventListener('change', e => { if (e.target.id === 'ab-meal') setMeal(e.target.value); });
   wireResult();
+  wirePhotoControls($('result'));
   const quick = initQuickAdd({ ...options, meals: MEALS, defaultMeal, thumb: () => photo()?.thumb || null, done: resetIdle });
   $('capture').inert = false;
   renderCapture();
   return {
-    refresh() { renderBar(); quick.refresh(); const b = $('r-log'); if (b) b.textContent = `Add to ${opts.dateLabel()}`; },
+    refresh() { renderBar(); quick.refresh(); const b = $('r-log'); if (b) b.textContent = logLabel(); },
+    edit: editEntry,
   };
 }
 
@@ -103,7 +86,7 @@ function renderBar() {
   } else if (result) {
     const kcal = sumNutrients(result.items.map(itemNutrients)).kcal;
     html = `<label class="visually-hidden" for="ab-meal">Meal</label><select id="ab-meal">${mealOptions()}</select>
-      <button type="button" class="btn btn-primary ab-main" data-ab="log" ${result.items.length ? '' : 'disabled'}>Add to ${esc(opts.dateLabel(true))} · ${fmt(kcal)} kcal</button>`;
+      <button type="button" class="btn btn-primary ab-main" data-ab="log" ${result.items.length ? '' : 'disabled'}>${result.editing ? 'Save' : `Add to ${esc(opts.dateLabel(true))}`} · ${fmt(kcal)} kcal</button>`;
   } else if (photo() || hasNote) {
     html = `<button type="button" class="btn btn-primary ab-main" data-ab="analyze">${ICON_CAMERA}${$('analyze-btn').textContent}</button>`;
   } else {
@@ -163,7 +146,7 @@ async function analyze() {
     result = { ...r, usd, webUnavailable: outs.some(o => o.webUnavailable), passes: outs.length, note, source: shots.length ? 'photo' : 'text', thumb: photo()?.thumb || null, photoUrl: photo()?.url || null };
     renderResult(true);
   } catch (e) {
-    if (e?.code !== 'cancelled') showError(ERRORS[e?.code] || `Something went wrong reaching Claude${e?.message ? ` (${e.message})` : ''}. Try again in a moment.`, SETTINGS_CODES.has(e?.code));
+    if (e?.code !== 'cancelled') showError(errorText(e) || `Something went wrong reaching Claude${e?.message ? ` (${e.message})` : ''}. Try again in a moment.`, SETTINGS_CODES.has(e?.code));
   } finally {
     stopProgress();
   }
@@ -193,7 +176,7 @@ async function refine(correction) {
     const after = sumNutrients(result.items.map(itemNutrients)).kcal;
     opts.toast(`Refined: ${fmt(before)} → ${fmt(after)} kcal`);
   } catch (e) {
-    if (e?.code !== 'cancelled') showError(ERRORS[e?.code] || `Something went wrong reaching Claude${e?.message ? ` (${e.message})` : ''}. Your estimate is unchanged.`, SETTINGS_CODES.has(e?.code));
+    if (e?.code !== 'cancelled') showError(errorText(e) || `Something went wrong reaching Claude${e?.message ? ` (${e.message})` : ''}. Your estimate is unchanged.`, SETTINGS_CODES.has(e?.code));
   } finally {
     $('result').inert = false;
     stopProgress();
@@ -238,6 +221,36 @@ function startManual() {
   openFinder($('r-add-finder'), '');
 }
 
+// A logged meal back in the editor, to change it or refine it with new photos; saving replaces it.
+function editEntry(date, entry) {
+  if (running) return opts.toast('Wait for Claude to finish first.');
+  if (result && !result.editing && result.items.length) return opts.toast('Log or discard the meal you’re reviewing first.');
+  hideError();
+  clearPhotos();
+  $('meal-note').value = '';
+  $('note-wrap').hidden = true;
+  mealChoice = MEALS[entry.meal] ? entry.meal : defaultMeal();
+  result = {
+    title: entry.title || '', items: (entry.items || []).map(fromLogged), addons: [], notes: '', note: '',
+    source: entry.source || 'manual', thumb: entry.thumb || null, photoUrl: null,
+    editing: { id: entry.id, date, at: entry.at, thumb: entry.thumb || null },
+  };
+  renderResult(true);
+  $('result').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+const logLabel = () => (result?.editing ? 'Save changes' : `Add to ${opts.dateLabel()}`);
+
+function syncResultPhoto() {
+  result.thumb = photo()?.thumb || result.editing?.thumb || null;
+  result.photoUrl = photo()?.url || null;
+}
+
+const resultPhotosHtml = () => photosHtml('r-photo-input', result.editing
+  ? 'Add photos of this meal, then tap Refine to update the estimate.'
+  : result.source === 'manual' ? 'A photo becomes this meal’s picture.' : 'Another angle or a photo after eating, then tap Refine.');
+function renderResultPhotos() { const el = $('r-photos'); if (el) el.innerHTML = resultPhotosHtml(); }
+
 // Back to the empty capture state after logging or discarding.
 function resetIdle() {
   result = null;
@@ -255,15 +268,16 @@ function renderResult(reveal = false) {
   if (!result) { el.innerHTML = ''; renderBar(); return; }
   el.innerHTML = `<div class="result-grid">
       <div class="result-main">
-        ${result.photoUrl ? `<img class="result-photo" src="${result.photoUrl}" alt="Your meal photo">` : ''}
+        <div id="r-photos" class="photo-preview">${resultPhotosHtml()}</div>
+        <input type="file" id="r-photo-input" data-photos accept="image/*" multiple class="visually-hidden">
         <div><label class="field-label" for="r-title">Meal name</label>
           <input type="text" id="r-title" class="title-input" value="${esc(result.title)}" maxlength="80" placeholder="Salmon, rice and greens"></div>
         <div class="items" id="r-items">${renderItems()}</div>
         <div id="r-addons">${addonsHtml(result)}</div>
         <button type="button" class="btn btn-tinted btn-sm add-food" id="r-add">+ Add a food</button>
         <div id="r-add-finder"></div>
-        ${result.source !== 'manual' ? `<form class="refine" id="r-refine" novalidate>
-          <label class="field-label" for="r-fix">Something off? Tell Claude</label>
+        ${result.source !== 'manual' || result.editing ? `<form class="refine" id="r-refine" novalidate>
+          <label class="field-label" for="r-fix">Something off? Tell Claude, or add photos and refine</label>
           <div class="refine-row"><input type="text" id="r-fix" maxlength="300" autocomplete="off" placeholder="Brown rice, and less of it · no sauce" enterkeyhint="send"><button type="submit" class="btn btn-tinted btn-sm">Refine</button></div>
         </form>` : ''}
         ${result.notes || result.usd || result.refined || result.passes > 1 ? `<p class="ai-notes">${esc(result.notes)}${result.webUnavailable ? ' Web search is turned off for your Anthropic organization, so brand-name foods came from labels or the food databases.' : ''}${result.passes > 1 ? ' Two independent estimates were combined.' : ''}${result.refined ? ` Refined ${result.refined === 1 ? 'once' : `${result.refined} times`} from your corrections.` : ''}${result.usd ? ` Analysis cost about ${result.usd < 0.01 ? 'under 1¢' : `${Math.round(result.usd * 100)}¢`} on your Anthropic account.` : ''}</p>` : ''}
@@ -272,8 +286,8 @@ function renderResult(reveal = false) {
       <div class="result-actions">
         <label class="visually-hidden" for="r-meal">Meal</label>
         <select id="r-meal" class="flow-primary">${mealOptions()}</select>
-        <button type="button" class="btn btn-primary flow-primary" id="r-log">Add to ${esc(opts.dateLabel())}</button>
-        <button type="button" class="btn btn-plain" id="r-discard">Discard</button>
+        <button type="button" class="btn btn-primary flow-primary" id="r-log">${esc(logLabel())}</button>
+        <button type="button" class="btn btn-plain" id="r-discard">${result.editing ? 'Cancel' : 'Discard'}</button>
       </div>
     </div>`;
   renderBar();
@@ -306,20 +320,6 @@ function refreshRow(row) {
   renderBar();
 }
 
-// Packaged products matching the box, filled in when the packaged table has loaded (see openFinder).
-let packagedHits = { q: '', hits: [] };
-
-function finderList(q) {
-  if (!q.trim()) return '<li><span class="muted">Type a food or a brand, such as “grilled salmon” or “Chobani vanilla yogurt”.</span></li>';
-  const pk = packagedHits.q === q ? packagedHits.hits : [];
-  // A query that leads with a brand ("clif bar …") lists that brand's products first.
-  const hits = pk.length && tokens(pk[0].desc)[0] === tokens(q)[0] ? [...pk, ...search(q, 8)] : [...search(q, 12), ...pk];
-  // Brand names and restaurant items are rarely in the food tables: offer a lookup either way.
-  const lookup = `<li><button type="button" class="lookup-btn" data-lookup="1"><span>${canSearchWeb() ? 'Look up' : 'Ask Claude for'} “${esc(q.trim().slice(0, 60))}”${canSearchWeb() ? ' online' : ''}</span><span class="k">${canSearchWeb() ? 'web' : kind === 'claude' ? 'unverified' : 'no web'}</span></button></li>`;
-  const rows = hits.map(f => `<li><button type="button" data-fdc="${esc(f.id)}"><span>${esc(f.desc)} <span class="src">${esc(datasetName(f))}</span></span><span class="k">${fmt(f.per100.kcal)} kcal/100 g</span></button></li>`).join('');
-  return hits.length ? rows + lookup : `<li><span class="muted">No matches in the food databases.</span></li>${lookup}`;
-}
-
 // A food the person typed that the tables may not carry: ask Claude (with USDA Branded Foods and web
 // search in the installed app).
 async function lookupFood(btn, row) {
@@ -343,30 +343,8 @@ async function lookupFood(btn, row) {
     refreshItems();
   } catch (e) {
     if (!li.isConnected) return;
-    li.innerHTML = `<span class="muted">${esc(e?.code === 'not_found' ? 'Couldn’t find reliable nutrition facts for that. Try the exact product name, or pick a database match.' : ERRORS[e?.code] || 'The lookup failed. Try again.')}</span>`;
+    li.innerHTML = `<span class="muted">${esc(e?.code === 'not_found' ? 'Couldn’t find reliable nutrition facts for that. Try the exact product name, or pick a database match.' : errorText(e) || 'The lookup failed. Try again.')}</span>`;
   }
-}
-
-function openFinder(slot, q) {
-  if (!slot) return;
-  slot.innerHTML = `<div class="finder"><input type="search" class="finder-q" value="${esc(q)}" placeholder="Search foods" aria-label="Search foods" enterkeyhint="search"><ul class="finder-list">${finderList(q)}</ul></div>`;
-  slot.querySelector('.finder-q').focus({ preventScroll: true });
-  loadPackaged().catch(() => {});
-  addPackaged(slot.querySelector('.finder-list'), q);
-}
-
-// Packaged products come from a larger table that loads on first use; their matches join the list
-// when it's ready, a moment after typing pauses.
-let packagedTimer = null;
-function addPackaged(list, q) {
-  clearTimeout(packagedTimer);
-  if (!q.trim()) return;
-  packagedTimer = setTimeout(async () => {
-    try {
-      const hits = await searchPackaged(q, 5);
-      if (list.isConnected && list.closest('.finder').querySelector('.finder-q').value === q) { packagedHits = { q, hits }; list.innerHTML = finderList(q); }
-    } catch { /* the table didn't load: database matches only */ }
-  }, 250);
 }
 
 function wireResult() {
@@ -400,7 +378,7 @@ function wireResult() {
   el.addEventListener('submit', e => {
     if (e.target.id !== 'r-refine') return;
     e.preventDefault();
-    const text = $('r-fix').value.trim().slice(0, 300);
+    const text = $('r-fix').value.trim().slice(0, 300) || (getPhotos().length ? PHOTO_CORRECTION : '');
     if (text) { $('r-fix').blur(); refine(text); } else $('r-fix').focus();
   });
   el.addEventListener('change', e => {
@@ -471,30 +449,21 @@ function wireResult() {
   });
 }
 
-const roundN = n => Object.fromEntries(Object.entries(n).map(([k, v]) => [k, k === 'kcal' || k === 'sodium' ? Math.round(v) : Math.round(v * 10) / 10]));
-
 async function logResult(btn) {
   if (!result?.items.length) return opts.toast('Add at least one food before logging.');
-  const items = result.items.map(it => {
-    if (it.custom) {
-      const c = it.custom, desc = `${c.brand ? `${c.brand} ` : ''}${it.label}`.trim().slice(0, 120);
-      return { label: (it.label || desc).trim().slice(0, 80), fdcId: null, origin: c.origin, url: c.url, desc, grams: it.grams, n: roundN(customNutrients(c, it.grams)) };
-    }
-    const f = getFood(it.fdcId);
-    return { label: (it.label || f.desc).trim().slice(0, 80), fdcId: f.id, origin: 'database', desc: f.desc, src: f.src, grams: it.grams, n: roundN(nutrientsFor(f, it.grams)) };
-  });
+  const items = result.items.map(toLogged), ed = result.editing;
   const totals = roundN(sumNutrients(items.map(i => i.n)));
   const entry = {
-    id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    meal: mealChoice, at: new Date().toISOString(),
+    id: ed?.id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`),
+    meal: mealChoice, at: ed?.at || new Date().toISOString(),
     title: (result.title || items.slice(0, 3).map(i => i.label).join(', ')).trim().slice(0, 80),
     thumb: result.thumb || null, source: result.source, items, totals,
   };
   const reviewed = result.items.slice();
   btn.disabled = true;
   try {
-    await opts.onLog(entry);
-    opts.toast(`Logged ${MEALS[entry.meal].toLowerCase()}: ${fmt(totals.kcal)} kcal`);
+    await (ed ? opts.onReplace(ed.date, entry) : opts.onLog(entry));
+    opts.toast(`${ed ? 'Updated' : 'Logged'} ${MEALS[entry.meal].toLowerCase()}: ${fmt(totals.kcal)} kcal`);
     // How the weights were corrected teaches future estimates (see accuracy.js).
     recordCorrections(opts.store(), reviewed);
     resetIdle();

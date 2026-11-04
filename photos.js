@@ -1,8 +1,8 @@
-// Meal photos for analysis: up to three, each resized for Claude (longest side 1,600 px) with a small
+// Meal photos for analysis: up to four, each resized for Claude (longest side 1,600 px) with a small
 // square thumbnail. The first shows the meal. Each extra one is either the same meal from another
 // angle (so Claude can judge height and depth) or what was left after eating (so it's subtracted).
 const $ = id => document.getElementById(id);
-const MAX = 3;
+export const MAX = 4;
 const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 export const ROLES = { meal: 'The meal', angle: 'Another angle', after: 'After eating' };
 
@@ -27,13 +27,19 @@ export function initPhotos(h) {
     const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/'));
     if (f) { e.preventDefault(); addPhoto(f); }
   });
-  $('photo-preview').addEventListener('click', e => {
+  wirePhotoControls($('photo-preview'));
+}
+
+// Remove buttons, "what this photo shows" menus and the add-photo file input inside `el`.
+export function wirePhotoControls(el) {
+  el.addEventListener('click', e => {
     const b = e.target.closest('[data-rm]');
     if (b) removePhoto(Number(b.dataset.rm));
   });
-  $('photo-preview').addEventListener('change', e => {
+  el.addEventListener('change', async e => {
     const s = e.target.closest('[data-role]');
     if (s && photos[Number(s.dataset.role)]) { photos[Number(s.dataset.role)].role = s.value === 'after' ? 'after' : 'angle'; hooks.onChange(); }
+    if (e.target.matches?.('input[type="file"][data-photos]')) { const input = e.target; for (const f of [...input.files]) await addPhoto(f); input.value = ''; }
   });
 }
 
@@ -64,7 +70,7 @@ export async function addPhoto(file) {
   hooks.onChange();
 }
 
-function removePhoto(i) {
+export function removePhoto(i) {
   const [p] = photos.splice(i, 1);
   if (p) URL.revokeObjectURL(p.url);
   if (photos[0]) photos[0].role = 'meal';
@@ -82,15 +88,21 @@ export function renderPhotos() {
   const prev = $('photo-preview');
   $('dropzone').hidden = photos.length > 0;
   prev.hidden = !photos.length;
-  if (!photos.length) { prev.innerHTML = ''; return; }
+  prev.innerHTML = photos.length ? photosHtml('photo-input') : '';
+}
+
+// The same layout for any container; `inputId` is the file input the add tile opens. With no photos
+// yet, only the add tile shows, with `emptyHint`.
+export function photosHtml(inputId, emptyHint = '') {
+  if (!photos.length) return `<div class="photo-more"><label for="${inputId}" class="photo-add"><b>+ Add photos</b><span>${emptyHint}</span></label></div>`;
   const [first, ...more] = photos;
-  prev.innerHTML = `<div class="photo-main"><img src="${first.url}" alt="Your meal photo"><button type="button" class="tile-x" data-rm="0" aria-label="Remove the meal photo">${ICON_X}</button></div>
+  return `<div class="photo-main"><img src="${first.url}" alt="Your meal photo"><button type="button" class="tile-x" data-rm="0" aria-label="Remove the meal photo">${ICON_X}</button></div>
     ${more.length || photos.length < MAX ? `<div class="photo-more">
       ${more.map((p, k) => `<figure class="photo-tile">
         <img src="${p.url}" alt="">
         <button type="button" class="tile-x" data-rm="${k + 1}" aria-label="Remove photo ${k + 2}">${ICON_X}</button>
         <select data-role="${k + 1}" aria-label="What photo ${k + 2} shows"><option value="angle" ${p.role === 'angle' ? 'selected' : ''}>${ROLES.angle}</option><option value="after" ${p.role === 'after' ? 'selected' : ''}>${ROLES.after}</option></select>
       </figure>`).join('')}
-      ${photos.length < MAX ? `<label for="photo-input" class="photo-add"><b>+ Add a photo</b><span>A side view helps with piled food; a photo after eating subtracts leftovers.</span></label>` : ''}
+      ${photos.length < MAX ? `<label for="${inputId}" class="photo-add"><b>+ Add a photo</b><span>A side view helps with piled food; a photo after eating subtracts leftovers.</span></label>` : ''}
     </div>` : ''}`;
 }

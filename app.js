@@ -138,6 +138,14 @@ function renderDate() {
 
 /* ---------- cross-module actions ---------- */
 
+// A logged meal edited in the meal editor replaces the original, by id (re-added if it was deleted meanwhile).
+async function onReplace(date, entry) {
+  if (!state.store) throw { code: 'not_ready' };
+  const day = dayDoc(state.store, date);
+  const entries = day.entries.some(e => e.id === entry.id) ? day.entries.map(e => (e.id === entry.id ? entry : e)) : [...day.entries, entry];
+  await state.store.saveDay(date, { date, entries });
+}
+
 async function onLog(entry) {
   if (!state.store) throw { code: 'not_ready' };
   const day = dayDoc(state.store, state.date);
@@ -178,7 +186,8 @@ async function boot() {
   weight = initWeight({ ...base, onWeighIn: syncProfileWeight, intakeFor: d => dayTotals(dayDoc(state.store, d)).kcal, bodyFat: () => currentBodyFat(state.store, todayISO()) });
   bodyfat = initBodyFat(base);
   lifting = initLifting({ ...base, date: () => state.date, setDate });
-  calories = initCalories({ ...base, date: () => state.date, setDate, measured: () => weight.measured(), goTo: setTab });
+  calories = initCalories({ ...base, date: () => state.date, setDate, measured: () => weight.measured(), goTo: setTab,
+    editMeal: (d, e) => (analyzer ? analyzer.edit(d, e) : toast('The food tables are still loading. Try again in a moment.')) });
   weekly = initWeekly(base);
   cardio = initCardio({ ...base, date: () => state.date });
   coach = initCoach(base);
@@ -208,7 +217,7 @@ async function boot() {
   try {
     const n = await loadFoods();
     $('food-count').textContent = `${n.toLocaleString()} foods are bundled with this app.`;
-    analyzer = initAnalyzer({ onLog, dateLabel, toast, saveError, store: () => state.store });
+    analyzer = initAnalyzer({ onLog, onReplace, dateLabel, toast, saveError, store: () => state.store });
   } catch (e) {
     $('analyze-error-text').textContent = `${e.message || 'The food tables did not load.'} Reload to try again.`;
     $('analyze-error').hidden = false;
