@@ -48,6 +48,7 @@
 .mc-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 .mc-dot.lift { background: var(--accent); }
 .mc-dot.cardio { background: var(--carb); }
+.mc-dot.weigh { background: var(--protein); }
 .mc-cell.today { box-shadow: inset 0 0 0 2px var(--ink); }
 .mc-cell.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .mc-cell:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
