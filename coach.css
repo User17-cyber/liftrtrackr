@@ -69,3 +69,19 @@
 .mc-list .muted { font-size: 14px; }
 .mc-open { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 0.5px solid var(--line); }
 @media (max-width: 380px) { .tabbar-bottom button { font-size: 11px; } .mc-diff { font-size: 10px; } }
+
+/* Folded cards (Lifting tab) */
+details.fold > summary { list-style: none; cursor: pointer; margin-bottom: 0; align-items: center; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold[open] > summary { margin-bottom: 10px; }
+.fold-chev { width: 20px; height: 20px; flex: none; color: var(--muted); transition: transform .2s var(--ease); }
+details.fold[open] .fold-chev { transform: rotate(90deg); }
+details.fold > summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+.fold-tools { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.fold-tools:has(> [hidden]:only-child) { display: none; }
+.cd-log { margin-top: 4px; }
+.cd-log .cd-form { margin-bottom: 10px; }
+details.lx-next > summary { list-style: none; cursor: pointer; }
+details.lx-next > summary::-webkit-details-marker { display: none; }
+.lx-why { color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+details.lx-next p { margin: 4px 0 0; color: var(--muted); }

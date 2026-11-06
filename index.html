@@ -195,10 +195,6 @@
       <p id="lift-week" class="view-sub"></p>
       <div class="view-grid">
         <div class="stack">
-          <div class="card" id="lift-wins" hidden>
-            <div class="card-head"><h2>Since last time</h2><span class="muted" id="lift-wins-when"></span></div>
-            <div id="lift-wins-body"></div>
-          </div>
           <div class="card">
             <div class="card-head"><h2 id="lift-session-h">Session</h2></div>
             <div id="rest-timer" class="rest-bar" hidden></div>
@@ -210,10 +206,17 @@
             </div>
             <datalist id="lift-names"></datalist>
           </div>
+          <div class="card" id="lift-wins" hidden>
+            <div class="card-head"><h2>Since last time</h2><span class="muted" id="lift-wins-when"></span></div>
+            <div id="lift-wins-body"></div>
+          </div>
           <div class="card" id="cardio">
             <div class="card-head"><h2>Cardio</h2></div>
             <div id="cd-list"></div>
-            <form id="cd-form" class="cd-form" novalidate>
+            <p id="cd-week" class="fine cd-week"></p>
+            <details class="disclose cd-log" data-fold="cardio-log">
+              <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>Log cardio</summary>
+              <form id="cd-form" class="cd-form" novalidate>
               <div class="field"><label for="cd-type">Activity</label><select id="cd-type"></select></div>
               <div class="field"><label for="cd-min">Minutes</label><input id="cd-min" type="number" inputmode="numeric" min="1" max="1440" step="1"></div>
               <div class="field cd-wide"><span class="field-label" id="cd-effort-l">Effort</span><div class="seg" id="cd-effort" role="radiogroup" aria-labelledby="cd-effort-l"></div></div>
@@ -222,11 +225,12 @@
               <button class="btn btn-tinted cd-wide" type="submit">Add cardio</button>
               <p id="cd-error" class="form-error cd-wide" role="alert" hidden></p>
             </form>
-            <p id="cd-week" class="fine cd-week"></p>
-            <p class="fine">Calories are estimates above what you’d burn at rest. They aren’t added to your calorie target, because your activity level already counts regular exercise.</p>
+              <p class="fine">Calories are estimates above what you’d burn at rest. They aren’t added to your calorie target, because your activity level already counts regular exercise.</p>
+            </details>
           </div>
-          <div class="card" id="lift-cal">
-            <div class="card-head"><h2>Calendar</h2><div class="seg seg-inline" id="cal-mode" role="group" aria-label="Calendar view"></div></div>
+          <details class="card fold" id="lift-cal" data-fold="lift-cal">
+            <summary class="card-head"><h2>Workout calendar</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
+            <div class="fold-tools"><div class="seg seg-inline" id="cal-mode" role="group" aria-label="Calendar view"></div></div>
             <div class="cal-nav">
               <button id="cal-prev" class="icon-btn" type="button" aria-label="Earlier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
               <span id="cal-title" aria-live="polite"></span>
@@ -234,22 +238,23 @@
             </div>
             <div id="cal-body"></div>
             <div id="cal-muscles"></div>
-          </div>
+          </details>
         </div>
         <div class="stack">
-          <div class="card" id="split">
-            <div class="card-head"><h2>Training split</h2><button type="button" class="link-btn" id="split-edit" hidden>Edit split</button></div>
+          <details class="card fold" id="split" data-fold="lift-split">
+            <summary class="card-head"><h2>Training split</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
+            <div class="fold-tools"><button type="button" class="link-btn" id="split-edit" hidden>Edit split</button></div>
             <div id="split-body"></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>Progress</h2></div>
+          </details>
+          <details class="card fold" data-fold="lift-progress">
+            <summary class="card-head"><h2>Progress</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
             <div id="lift-progress"></div>
             <div id="lift-tools" hidden>
               <div class="toolbar"><div class="seg seg-inline" id="lift-ranges" role="group" aria-label="Chart range"></div></div>
               <div id="lift-charts"></div>
               <p id="lift-readout" class="readout" aria-live="polite"></p>
             </div>
-          </div>
+          </details>
         </div>
       </div>
     </section>
@@ -312,6 +317,12 @@
                 <div class="seg" role="radiogroup" aria-label="Units">
                   <label><input type="radio" name="units" value="metric" checked>kg · cm</label>
                   <label><input type="radio" name="units" value="us">lb · ft/in</label>
+                </div>
+              </div>
+              <div class="field"><span class="field-label">Gray numbers in each set</span>
+                <div class="seg" role="radiogroup" aria-label="Gray numbers in each set">
+                  <label><input type="radio" name="hints" value="aim" checked>Recommended aim</label>
+                  <label><input type="radio" name="hints" value="last">Last time</label>
                 </div>
               </div>
             </div>

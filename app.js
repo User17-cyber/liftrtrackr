@@ -181,7 +181,7 @@ async function syncProfileWeight() {
 async function boot() {
   const store = () => state.store;
   const base = { store, toast, saveError, units, today: todayISO };
-  initAppearance({ ...base, onUnits: () => { profile?.onUnits(); renderActive(); } });
+  initAppearance({ ...base, onUnits: () => { profile?.onUnits(); renderActive(); }, onHints: renderActive });
   profile = initProfile({ ...base, syncWeight: syncProfileWeight });
   targets = initTargets({ ...base, measured: () => weight?.measured() });
   accuracy = initAccuracySettings(base);
@@ -196,6 +196,12 @@ async function boot() {
   monthCal = initMonthCalendar({ ...base, date: () => state.date, setDate, goTo: setTab });
   initPlatformSettings({ ...base, onRestore: () => { if (state.store?.profile) profile.fill(state.store.profile); renderActive(); } });
 
+  // Folded cards remember being open on this device.
+  document.querySelectorAll('details[data-fold]').forEach(d => {
+    const key = `liftrtrackr-fold-${d.dataset.fold}`;
+    try { if (localStorage.getItem(key) === '1') d.open = true; } catch { /* storage blocked */ }
+    d.addEventListener('toggle', () => { try { localStorage.setItem(key, d.open ? '1' : '0'); } catch { /* storage blocked */ } });
+  });
   document.addEventListener('click', e => {
     const tab = e.target.closest('.tabbar [data-tab]');
     if (tab) return setTab(tab.dataset.tab);

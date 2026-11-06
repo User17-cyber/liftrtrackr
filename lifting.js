@@ -11,6 +11,7 @@ import { initCalendar } from './lift-calendar.js';
 import { initRestTimer, startRest, restLabel } from './rest-timer.js';
 import { stats, wins, initWins, history, withHints } from './improvements.js';
 import { nextFor } from './progression.js';
+import { currentPrefs } from './appearance.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -243,15 +244,16 @@ function exHtml(ex, i) {
   const pe = planFor(ex);
   const nx = nextFor(sessions(), ex.name, draft.date, pe, unit(), { youth: isYouth(ctx.store()?.profile?.age) });
   const aim = nx ? `${nx.sets} × ${nx.reps}${nx.kg > 0 ? ` at ${wfmt(nx.kg)}` : ' reps'}` : '';
-  const hintFor = j => (nx && j < nx.sets ? { kg: nx.kg, reps: nx.reps } : lastSets[j] || lastSets[lastSets.length - 1] || ex.sets[j - 1] || (pe?.kg ? { kg: pe.kg } : null));
+  const useAim = currentPrefs().hints !== 'last';
+  const hintFor = j => (useAim && nx && j < nx.sets ? { kg: nx.kg, reps: nx.reps } : lastSets[j] || lastSets[lastSets.length - 1] || ex.sets[j - 1] || (pe?.kg ? { kg: pe.kg } : null));
   return `<div class="lx" data-x="${i}">
     <div class="lx-head">
       <input type="text" class="lx-name" list="lift-names" value="${esc(ex.name)}" maxlength="60" aria-label="Exercise name">
       <button type="button" class="remove-btn" data-act="rm-ex" aria-label="Remove ${esc(ex.name)}">${ICON_X}</button>
     </div>
-    ${pe ? `<p class="lx-plan">Plan: ${pe.sets} × ${esc(pe.reps)}${pe.kg && !last ? ` · start at ${esc(wfmt(pe.kg))}` : ''}</p>` : ''}
-    ${last ? `<p class="lx-last">Last time, ${esc(dateShort(last.date))}: ${esc(setsSummary(last.ex.sets))}</p>` : ''}
-    ${nx ? `<p class="lx-next"><b>Aim: ${esc(aim)}</b> <span>${esc(nx.backFrom ? 'Back to your working weight after the lighter session.' : nx.why)}</span></p>` : ''}
+    ${nx ? `<details class="lx-next"><summary><b>Aim: ${esc(aim)}</b> <span class="lx-why">Why?</span></summary><p>${esc(nx.backFrom ? 'Back to your working weight after the lighter session.' : nx.why)}</p></details>`
+      : pe ? `<p class="lx-plan">Plan: ${pe.sets} × ${esc(pe.reps)}${pe.kg && !last ? ` · start at ${esc(wfmt(pe.kg))}` : ''}</p>` : ''}
+    ${last ? `<p class="lx-last">Last ${esc(dateShort(last.date))}: ${esc(setsSummary(last.ex.sets))}${nx && pe ? ` · plan ${pe.sets} × ${esc(pe.reps)}` : ''}</p>` : ''}
     <div class="sets">${ex.sets.map((s, j) => setHtml(s, j, hintFor(j))).join('')}</div>
     <p class="lx-win" aria-live="polite">${esc(winText(ex))}</p>
     <div class="lx-foot">

@@ -123,8 +123,10 @@ function moveExercise(itemEl, from, to) {
 export function render() {
   const el = $('split-body');
   if (!ctx.store()) { el.innerHTML = '<p class="fine">Opening your training log…</p>'; return; }
-  if (editing) { if (!el.contains(document.activeElement)) el.innerHTML = editorHtml(); return; }
+  if (editing) { $('split').open = true; if (!el.contains(document.activeElement)) el.innerHTML = editorHtml(); return; }
   const p = plan();
+  // The card starts folded; with no split yet it opens so choosing one is easy to find.
+  if (!p) $('split').open = true;
   $('split-edit').hidden = !p;
   if (!p) { el.innerHTML = pickerHtml(); return; }
   if (picking) { el.innerHTML = `<div class="day-bar"><b>New split</b><button type="button" class="link-btn" data-act="cancel-new">Cancel</button></div>${pickerHtml()}`; return; }
