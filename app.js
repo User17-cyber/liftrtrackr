@@ -181,7 +181,7 @@ async function syncProfileWeight() {
 async function boot() {
   const store = () => state.store;
   const base = { store, toast, saveError, units, today: todayISO };
-  initAppearance({ ...base, onUnits: () => { profile?.onUnits(); renderActive(); }, onHints: renderActive });
+  initAppearance({ ...base, onUnits: () => { profile?.onUnits(); renderActive(); }, onLiftPrefs: renderActive });
   profile = initProfile({ ...base, syncWeight: syncProfileWeight });
   targets = initTargets({ ...base, measured: () => weight?.measured() });
   accuracy = initAccuracySettings(base);

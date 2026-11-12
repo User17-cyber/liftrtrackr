@@ -218,6 +218,7 @@ function exBest(ex) {
 }
 
 function bestText(ex) {
+  if (currentPrefs().e1rm === 'hide') return '';
   const best = exBest(ex);
   return best ? `Est. 1RM ${wfmt(best)}` : '';
 }
