@@ -12,6 +12,7 @@ import { initWeekly } from './weekly.js';
 import { initCardio } from './cardio.js';
 import { initCoach } from './coach.js';
 import { initProfile } from './profile.js';
+import { initExperience } from './experience.js';
 import { initTargets } from './targets.js';
 import { initAccuracySettings } from './accuracy.js';
 import { initAppearance, currentPrefs, render as renderAppearance } from './appearance.js';
@@ -26,7 +27,7 @@ const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); r
 const todayISO = () => iso(new Date());
 
 const state = { date: todayISO(), store: null, tab: initialTab() };
-let monthCal = null, cardio = null, coach = null, weekly = null, analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, targets = null, accuracy = null, toastTimer = null;
+let monthCal = null, cardio = null, coach = null, weekly = null, analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, experience = null, targets = null, accuracy = null, toastTimer = null;
 let renderQueued = false, pendingRender = false;
 
 function initialTab() {
@@ -72,7 +73,7 @@ function renderActive() {
   else if (state.tab === 'lifting') { lifting?.render(); cardio?.render(); }
   else if (state.tab === 'calendar') monthCal?.render();
   else if (state.tab === 'coach') coach?.render();
-  else { profile?.render(); targets?.render(); accuracy?.render(); }
+  else { profile?.render(); experience?.render(); targets?.render(); accuracy?.render(); }
   analyzer?.refresh();
 }
 
@@ -183,6 +184,7 @@ async function boot() {
   const base = { store, toast, saveError, units, today: todayISO };
   initAppearance({ ...base, onUnits: () => { profile?.onUnits(); renderActive(); }, onLiftPrefs: renderActive });
   profile = initProfile({ ...base, syncWeight: syncProfileWeight });
+  experience = initExperience(base);
   targets = initTargets({ ...base, measured: () => weight?.measured() });
   accuracy = initAccuracySettings(base);
   weight = initWeight({ ...base, onWeighIn: syncProfileWeight, intakeFor: d => dayTotals(dayDoc(state.store, d)).kcal, bodyFat: () => currentBodyFat(state.store, todayISO()) });

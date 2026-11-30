@@ -8,6 +8,7 @@
 import { dayDoc, dayTotals } from './calories.js';
 import { targetsFor } from './targets.js';
 import { normalizeSession } from './lifting.js';
+import { isAssisted } from './progression.js';
 import { normalizePlan, sessionDay, WEEKDAYS } from './split.js';
 import { cardioEntries, cardioLabel, netKcal, bodyKg } from './cardio.js';
 import { bodyweightSeries } from './weight.js';
@@ -138,8 +139,10 @@ function dayHtml(x, m) {
     : '<p class="muted">No food logged.</p>';
   const lift = x.lift
     ? `<p><b>${esc(x.liftName)}</b></p><ul class="mc-list">${x.lift.exercises.filter(ex => ex.sets.some(s => s.reps > 0)).map(ex => {
-        const sets = ex.sets.filter(s => s.reps > 0), top = sets.reduce((a, s) => (s.kg > a.kg || (s.kg === a.kg && s.reps > a.reps) ? s : a), sets[0]);
-        return `<li><span>${esc(ex.name)}</span><span class="muted">${sets.length} set${sets.length === 1 ? '' : 's'} · ${top.kg > 0 ? `top ${w(top.kg)} × ${top.reps}` : `best ${top.reps} reps`}</span></li>`;
+        // On an assisted lift the weight is help, so the best set has the least of it.
+        const helped = isAssisted(ex.name), sets = ex.sets.filter(s => s.reps > 0);
+        const top = sets.reduce((a, s) => ((helped ? s.kg < a.kg : s.kg > a.kg) || (s.kg === a.kg && s.reps > a.reps) ? s : a), sets[0]);
+        return `<li><span>${esc(ex.name)}</span><span class="muted">${sets.length} set${sets.length === 1 ? '' : 's'} · ${top.kg > 0 ? `${helped ? 'least assistance' : 'top'} ${w(top.kg)} × ${top.reps}` : `best ${top.reps} reps`}</span></li>`;
       }).join('')}</ul>`
     : '<p class="muted">No lifting.</p>';
   const cardio = x.cardio.length

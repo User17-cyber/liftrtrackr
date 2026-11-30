@@ -324,12 +324,20 @@
                   <label><input type="radio" name="hints" value="aim" checked>Recommended aim</label>
                   <label><input type="radio" name="hints" value="last">Last time</label>
                 </div>
+                <div class="hint">“Last time” also hides each exercise’s suggested aim and why.</div>
               </div>
               <div class="field"><span class="field-label">Estimated 1RM on each exercise</span>
                 <div class="seg" role="radiogroup" aria-label="Estimated 1RM on each exercise">
                   <label><input type="radio" name="e1rm" value="show" checked>Show</label>
                   <label><input type="radio" name="e1rm" value="hide">Hide</label>
                 </div>
+              </div>
+              <div class="field"><span class="field-label">Reps in reserve (RIR) on each set</span>
+                <div class="seg" role="radiogroup" aria-label="Reps in reserve (RIR) on each set">
+                  <label><input type="radio" name="rir" value="show" checked>Show</label>
+                  <label><input type="radio" name="rir" value="hide">Hide</label>
+                </div>
+                <div class="hint">How many more reps you could have done. 0 means you reached failure.</div>
               </div>
             </div>
           </div>
@@ -355,6 +363,18 @@
               <div class="field"><label for="pf-goal">Goal</label><select id="pf-goal"></select></div>
               <p id="pf-error" class="form-error" role="alert" hidden></p>
               <button class="btn btn-primary" type="submit">Save details</button>
+            </form>
+          </div>
+          <div class="card" id="experience">
+            <div class="card-head"><h2>Lifting experience</h2></div>
+            <p class="fine" style="margin-bottom:12px">Newer lifters gain strength fastest, so this sets how big a step the weight suggestions take. The coach sees it too. It counts up on its own.</p>
+            <form id="exp-form" class="settings-form" novalidate>
+              <div class="field"><label for="exp-n">Time spent lifting</label>
+                <div class="field-row"><input id="exp-n" type="number" inputmode="decimal" min="0" max="960" step="any" placeholder="Not set"><select id="exp-u" aria-label="Unit"><option value="months">months</option><option value="years" selected>years</option></select></div>
+                <div class="hint" id="exp-level" aria-live="polite"></div>
+              </div>
+              <p id="exp-error" class="form-error" role="alert" hidden></p>
+              <button class="btn btn-primary" type="submit">Save</button>
             </form>
           </div>
           <div class="card" id="targets">

@@ -11,6 +11,7 @@ import { currentBodyFat } from './bodyfat.js';
 import { normalizeSession } from './lifting.js';
 import { normalizePlan, WEEKDAYS } from './split.js';
 import { cardioEntries, cardioLabel, netKcal, modMinutes, bodyKg } from './cardio.js';
+import { experienceText } from './experience.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,6 +43,9 @@ const RULES = `You are the coach inside LiftrTrackr, an app for tracking lifting
 How to coach:
 - Ground advice in current evidence and say so briefly when it matters: progressive overload; about 10–20 hard sets per muscle a week; most sets 0–3 reps from failure; protein about 1.6–2.2 g/kg a day (up to about 2.3–3.1 g/kg of lean mass when dieting lean); fat loss of about 0.5–1% of bodyweight a week, gains of about 0.25–0.5% a week; cardio that interferes least with strength when kept moderate and apart from leg sessions.
 - If the person is under 19, they may still be growing: energy needs are higher than adult equations suggest (the app uses the National Academies' 2023 adolescent equation); favour maintenance or a slow deficit of at most about 0.25 kg a week over dieting (Desbrow, Sports Med 2021; IOC REDs consensus 2023); protein about 1.5 g/kg a day is enough; and follow the American Academy of Pediatrics (2020) for lifting: technique first, mostly 2–4 sets of 6–12 reps up to about 80% of 1RM, loads raised 5–10% at a time, heavier sets only with solid technique. Supervised lifting does not harm growth plates.
+- Match expectations to lifting experience (in the log, from Settings). The ACSM position stand on progression (2009) reports much faster strength gains in untrained people than in trained or advanced ones: under about 6 months, load can go up most sessions; from 6 months to 2 years, expect progress week to week; after 2+ years it comes over weeks to months, with smaller jumps and more patience before a deload. If it isn't set, judge from the log and say so.
+- RIR in the log is reps in reserve: how many more reps the person could have done (0 = failure). Use it to judge effort against the 0–3 guideline above.
+- On assisted exercises (assisted pull-up, dip or push-up, band-assisted…) the weight is the help, so less is harder. Progress there is more reps, then less assistance, then the unassisted version; never present more assistance as progress.
 - Use the person's log below. Quote their own numbers (intake, weights lifted, trend weight, sessions) and notice patterns, stalls and gaps in logging. Don't invent data that isn't there; if something needed is missing, say what to log.
 - Be direct and practical. Default to a short answer, about 150–250 words, with concrete next steps. Write a full plan only when asked.
 - Use simple Markdown: short paragraphs, "- " bullets, numbered steps, **bold** for the key number. No tables.
@@ -130,10 +134,12 @@ export function snapshot() {
   const days = n => { const out = [], d = new Date(Date.parse(`${today}T12:00:00`)); for (let i = 0; i < n; i++) { out.push(d.toISOString().slice(0, 10)); d.setDate(d.getDate() - 1); } return out; };
   const L = [`Today is ${today} (${new Date(`${today}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}). Data is in kg and kcal; answer in ${units === 'us' ? 'lb, inches and miles' : 'kg, cm and km'}.`];
   const p = store?.profile;
-  if (p) {
+  // Other settings (lifting experience, photo estimates) can save a profile before the details are entered.
+  if (p?.sex || p?.age) {
     const bf = currentBodyFat(store, today);
     L.push(`\nPerson: ${p.sex || 'sex not set'}, ${p.age || '?'} years, ${p.heightCm || '?'} cm, ${p.weightKg || '?'} kg in settings${bf ? `, body fat about ${bf.pct}% (from ${bf.source === 'tape' ? 'tape measurements' : bf.source === 'bmi' ? 'BMI, rough' : 'their own entry'})` : ''}. Activity level: ${ACTIVITY.find(a => a.id === p.activity)?.label || 'not set'}. Goal: ${GOALS.find(g => g.id === p.goal)?.label || 'not set'}.`);
   } else L.push('\nPerson: details not entered in Settings yet.');
+  L.push(`Lifting experience: ${experienceText(p, today) || 'not set in Settings'}.`);
   const t = targetsFor(store, units), est = t.est;
   if (est) {
     L.push(`Energy: maintenance about ${r(est.maintenance)} kcal (${est.used.name} equation${est.blend ? `, blended ${r(est.blend.share * 100)}% toward ${r(est.blend.measured)} kcal measured from their log` : ''}). Daily target ${t.kcal ?? r(est.target)} kcal (${t.source === 'custom' ? 'set by them' : t.source === 'macros' ? 'from their macro goals' : 'app estimate'}).`
@@ -164,9 +170,9 @@ export function snapshot() {
   const sessions = Object.entries(store?.lifts || {}).filter(([d]) => ISO_RE.test(d) && d >= since).map(([d, s]) => normalizeSession(d, s))
     .filter(s => s.exercises.some(x => x.sets.some(st => st.reps > 0))).sort((a, b) => a.date.localeCompare(b.date));
   if (sessions.length) {
-    L.push(`\nLifting, last 8 weeks: ${sessions.length} sessions (sets as kg×reps; 0 kg means no weight was entered, e.g. bodyweight or assisted).`);
+    L.push(`\nLifting, last 8 weeks: ${sessions.length} sessions (sets as kg×reps, plus "RIR n" when reps in reserve were logged; on assisted exercises the kg is the help; 0 kg means no weight was entered, e.g. bodyweight).`);
     for (const s of sessions.slice(-16)) {
-      L.push(`- ${s.date}${s.day ? ` (${s.day.name})` : ''}: ${s.exercises.filter(x => x.sets.some(st => st.reps > 0)).map(x => `${x.name} ${x.sets.filter(st => st.reps > 0).map(st => `${st.kg}×${st.reps}`).join(', ')}`).join('; ')}`);
+      L.push(`- ${s.date}${s.day ? ` (${s.day.name})` : ''}: ${s.exercises.filter(x => x.sets.some(st => st.reps > 0)).map(x => `${x.name} ${x.sets.filter(st => st.reps > 0).map(st => `${st.kg}×${st.reps}${st.rir != null ? ` RIR ${st.rir}` : ''}`).join(', ')}`).join('; ')}`);
     }
   } else L.push('\nLifting: no sessions in the last 8 weeks.');
 

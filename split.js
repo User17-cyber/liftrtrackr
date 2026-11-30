@@ -5,6 +5,7 @@
 // from the plan lists them.
 import { sortable } from './drag-sort.js';
 import { isYouth } from './metabolism.js';
+import { experienceText } from './experience.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -175,12 +176,14 @@ function bodyText() {
   const p = ctx.store()?.profile;
   if (!(p?.weightKg > 0)) return null;
   const lean = p.bodyFat > 0 ? `, body fat ${p.bodyFat}% (lean mass ${Math.round(p.weightKg * (1 - p.bodyFat / 100))} kg)` : '';
-  return `bodyweight ${Math.round(p.weightKg)} kg${lean}${p.sex ? `, ${p.sex}` : ''}${p.age ? `, age ${p.age}` : ''}`;
+  const exp = experienceText(p, ctx.today());
+  return `bodyweight ${Math.round(p.weightKg)} kg${lean}${p.sex ? `, ${p.sex}` : ''}${p.age ? `, age ${p.age}` : ''}${exp ? `, lifting for ${exp}` : ''}`;
 }
 const WEIGHT_RULES = `Starting weights: give each exercise "kg", a conservative working weight in kilograms for the first session,
-scaled to the lifter's lean mass and bodyweight using beginner-to-novice strength standards (e.g. Symmetric Strength,
+scaled to the lifter's lean mass and bodyweight using strength standards for their lifting experience, beginner-to-novice when it isn't given (e.g. Symmetric Strength,
 Strength Level, Rippetoe & Kilgore). Pick a load they can lift for the top of the rep range with 2–3 reps in reserve.
-For dumbbells give the weight of one dumbbell; for bodyweight exercises (pull-up, dip, push-up) use 0. Round to 2.5 kg.`;
+For dumbbells give the weight of one dumbbell; for bodyweight exercises (pull-up, dip, push-up) use 0; for assisted
+exercises (assisted pull-up, assisted dip) give the assistance to set, since there less weight is harder. Round to 2.5 kg.`;
 
 // Under 19: American Academy of Pediatrics clinical report (Stricker, Faigenbaum & McCambridge,
 // Pediatrics 2020) and the international youth resistance training consensus (Lloyd et al., BJSM 2014).
