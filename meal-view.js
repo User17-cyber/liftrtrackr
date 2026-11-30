@@ -27,7 +27,7 @@ export function itemHtml(it, i) {
     <div class="item-controls">
       <div class="stepper">
         <button type="button" class="step" data-dir="-1" aria-label="Less ${esc(it.label)}">−</button>
-        <input type="number" class="grams" inputmode="numeric" min="1" max="3000" step="1" value="${it.grams}" aria-label="Grams of ${esc(it.label)}">
+        <input type="number" class="grams" inputmode="numeric" min="0" max="3000" step="1" value="${it.grams}" aria-label="Grams of ${esc(it.label)}">
         <span class="u" aria-hidden="true">g</span>
         <button type="button" class="step" data-dir="1" aria-label="More ${esc(it.label)}">+</button>
       </div>

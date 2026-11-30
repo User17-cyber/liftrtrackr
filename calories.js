@@ -140,7 +140,7 @@ function mealHtml(e) {
     <div class="meal-detail" id="${id}" ${open ? '' : 'hidden'}>
       ${items.map((it, i) => {
         const fav = !!findFavorite(ctx.store(), it.label);
-        return `<div class="md-row"><span>${esc(it.label)}${it.servings > 0 && it.servings !== 1 ? ` × ${Number(it.servings).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ''} <span class="muted">· ${it.grams > 0 ? `${fmt(it.grams)}&nbsp;g · ` : ''}${sourceLink(it)}</span></span>
+        return `<div class="md-row"><span>${esc(it.label)}${it.servings > 0 && it.servings !== 1 ? ` × ${Number(it.servings).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ''} <span class="muted">· ${it.grams != null ? `${fmt(it.grams)}&nbsp;g · ` : ''}${sourceLink(it)}</span></span>
           <span class="md-end"><span class="num nowrap">${fmt(it.n?.kcal)} kcal</span><button type="button" class="fav-btn" data-act="fav" data-i="${i}" aria-pressed="${fav}" aria-label="${esc(`${fav ? 'Remove' : 'Save'} ${it.label} ${fav ? 'from' : 'to'} favorites`)}">${STAR}</button></span></div>`;
       }).join('')}
       <div class="md-macros">Protein ${fmt(e.totals?.protein)} g · Carbs ${fmt(e.totals?.carb)} g · Fat ${fmt(e.totals?.fat)} g</div>

@@ -16,7 +16,8 @@ import { fromLogged, toLogged, roundN } from './meal-edit.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
-const clampG = g => Math.min(3000, Math.max(1, Math.round(g)));
+// 0 g is allowed: a food that was planned but not eaten.
+const clampG = g => Math.min(3000, Math.max(0, Math.round(g)));
 const stepFor = g => (g < 30 ? 5 : g < 200 ? 10 : 25);
 export const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
 const ICON_CAMERA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
@@ -355,7 +356,7 @@ function wireResult() {
     else if (t.classList.contains('item-name')) result.items[row.dataset.i].label = t.value;
     else if (t.classList.contains('grams')) {
       const g = Number(t.value);
-      if (g > 0) {
+      if (t.value !== '' && g >= 0) {
         // A typed weight is taken as measured: Claude's range no longer applies.
         const it = result.items[row.dataset.i];
         it.grams = clampG(g);
