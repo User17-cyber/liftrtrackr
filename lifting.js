@@ -14,6 +14,7 @@ import { nextFor, isAssisted } from './progression.js';
 import { initProgress } from './lift-progress.js';
 import { liftingYears } from './experience.js';
 import { currentPrefs } from './appearance.js';
+import { EXERCISES } from './exercises.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,12 +25,7 @@ const dateOf = s => { const [y, m, d] = s.split('-').map(Number); return new Dat
 const dateShort = s => dateOf(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(dateOf(s).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 const keyOf = name => String(name || '').trim().toLowerCase();
 
-export const EXERCISES = [
-  'Back squat', 'Bench press', 'Deadlift', 'Overhead press', 'Barbell row', 'Pull-up', 'Chin-up',
-  'Romanian deadlift', 'Front squat', 'Incline bench press', 'Dumbbell bench press', 'Dumbbell row',
-  'Lat pulldown', 'Seated cable row', 'Leg press', 'Hip thrust', 'Walking lunge', 'Bulgarian split squat',
-  'Leg curl', 'Leg extension', 'Calf raise', 'Dip', 'Biceps curl', 'Triceps pushdown', 'Lateral raise', 'Face pull',
-];
+export { EXERCISES } from './exercises.js';
 
 export function e1rm(kg, reps) {
   if (!(kg > 0) || !(reps > 0) || reps > 12) return null;

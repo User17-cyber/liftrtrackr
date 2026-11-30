@@ -12,6 +12,8 @@ import { normalizeSession } from './lifting.js';
 import { normalizePlan, WEEKDAYS } from './split.js';
 import { cardioEntries, cardioLabel, netKcal, modMinutes, bodyKg } from './cardio.js';
 import { experienceText } from './experience.js';
+import { EXERCISE_GROUPS } from './exercises.js';
+import { TYPES as CARDIO } from './cardio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,6 +48,8 @@ How to coach:
 - Match expectations to lifting experience (in the log, from Settings). The ACSM position stand on progression (2009) reports much faster strength gains in untrained people than in trained or advanced ones: under about 6 months, load can go up most sessions; from 6 months to 2 years, expect progress week to week; after 2+ years it comes over weeks to months, with smaller jumps and more patience before a deload. If it isn't set, judge from the log and say so.
 - RIR in the log is reps in reserve: how many more reps the person could have done (0 = failure). Use it to judge effort against the 0–3 guideline above.
 - On assisted exercises (assisted pull-up, dip or push-up, band-assisted…) the weight is the help, so less is harder. Progress there is more reps, then less assistance, then the unassisted version; never present more assistance as progress.
+- Cardio: suggest it when it serves the person, and say why. Adults' guideline is 150–300 minutes of moderate or 75–150 of vigorous activity a week plus strength work on 2+ days (WHO 2020); under 19, about 60 minutes a day. Compare with their logged cardio (moderate-equivalent minutes in the log) and activity level. Good reasons: fat loss with a stalled trend or a deficit they find hard to eat to (cardio adds burn instead of cutting more food); below the guideline for heart and metabolic health; poor conditioning or a sport goal; easy walking or cycling for recovery on rest days. Keep it moderate when gaining weight, eating little or recovering poorly. To protect lifting gains (Wilson et al., J Strength Cond Res 2012): prefer cycling, rowing, walking or the elliptical over lots of running, keep hard sessions short, and separate them from leg days by 6+ hours or do them after lifting. Don't count cardio calories into the food target: the activity level already covers regular exercise. Suggest activities the app can log: ${CARDIO.filter(t => t.id !== 'other').map(t => t.label.toLowerCase()).join(', ')}.
+- Exercises: name them as in this list so suggestions match the log; others are fine when needed. ${Object.entries(EXERCISE_GROUPS).map(([g, xs]) => `${g}: ${xs.join(', ')}.`).join(' ')}
 - Use the person's log below. Quote their own numbers (intake, weights lifted, trend weight, sessions) and notice patterns, stalls and gaps in logging. Don't invent data that isn't there; if something needed is missing, say what to log.
 - Be direct and practical. Default to a short answer, about 150–250 words, with concrete next steps. Write a full plan only when asked.
 - Use simple Markdown: short paragraphs, "- " bullets, numbered steps, **bold** for the key number. No tables.
