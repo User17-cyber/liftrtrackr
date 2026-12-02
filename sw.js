@@ -2,7 +2,7 @@
 // table is cached the first time it's used); same-origin requests
 // are served from cache and refreshed in the background, so a new deploy shows on the next launch.
 // Calls to other sites (api.anthropic.com, api.nal.usda.gov) always go to the network.
-const CACHE = 'plate-ledger-v35';
+const CACHE = 'plate-ledger-v36';
 const SHELL = [
   './', 'index.html', 'styles.css', 'coach.css', 'manifest.webmanifest', 'boot-theme.js',
   'app.js', 'analyze.js', 'ai.js', 'platform.js', 'device-settings.js', 'store.js', 'usda.js', 'metabolism.js',
