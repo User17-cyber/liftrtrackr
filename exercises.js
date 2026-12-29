@@ -1,4 +1,4 @@
-// Common exercise names, grouped by main muscle. They fill the exercise picker on the Lifting tab and
+// Common exercise names, grouped by main muscle. They fill the exercise picker on the Workout tab and
 // tell the coach which names to use, so its suggestions match what gets logged. Names with "assisted"
 // log the help as the weight (progression.js).
 export const EXERCISE_GROUPS = {

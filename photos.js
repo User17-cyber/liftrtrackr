@@ -12,7 +12,7 @@ export const getPhotos = () => photos;
 // hooks: {onChange(), showError(message), hideError(), active() → whether pasting adds a photo now}
 export function initPhotos(h) {
   hooks = h;
-  const input = $('photo-input'), zone = $('dropzone');
+  const input = $('photo-input'), zone = $('capture');
   input.addEventListener('change', async () => { for (const f of [...input.files]) await addPhoto(f); input.value = ''; });
   zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
@@ -86,7 +86,6 @@ export function clearPhotos() {
 // Draws the chosen photos: the meal large, extra photos as tiles with what each shows.
 export function renderPhotos() {
   const prev = $('photo-preview');
-  $('dropzone').hidden = photos.length > 0;
   prev.hidden = !photos.length;
   prev.innerHTML = photos.length ? photosHtml('photo-input') : '';
 }

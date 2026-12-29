@@ -1,8 +1,11 @@
-// App shell: tabs, the shared date, the bottom dock, and render scheduling. Only the visible tab is
-// rendered, and store updates that arrive while a field has focus wait until it loses focus, so the
+// App shell: tabs, the shared date, the bottom dock, messages with undo, and render scheduling. Five
+// tabs are in the navigation; body weight and the calendar sit under Progress, and Settings has its own
+// button. Only the visible tab is rendered, and store updates that arrive while a field has focus wait until it loses focus, so the
 // page never shifts under the person typing.
 import { loadFoods } from './usda.js';
 import { initAnalyzer } from './analyze.js';
+import { initToday } from './today.js';
+import { initTrends } from './trends.js';
 import { initWeight } from './weight.js';
 import { initBodyFat, currentBodyFat } from './bodyfat.js';
 import { initLifting } from './lifting.js';
@@ -19,33 +22,51 @@ import { initAppearance, currentPrefs, render as renderAppearance } from './appe
 import { openStore, initPlatformSettings, kind } from './platform.js';
 
 const $ = id => document.getElementById(id);
-const TABS = ['calories', 'weight', 'lifting', 'calendar', 'coach', 'settings'];
+const TABS = ['today', 'calories', 'lifting', 'progress', 'weight', 'calendar', 'coach', 'settings'];
+// The views under Progress: the main navigation shows Progress as current for all three.
+const PROGRESS = ['progress', 'weight', 'calendar'];
 const TAB_KEY = 'liftrtrackr-tab';
+const RESUME_MS = 3 * 36e5;
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
 const todayISO = () => iso(new Date());
 
 const state = { date: todayISO(), store: null, tab: initialTab() };
-let monthCal = null, cardio = null, coach = null, weekly = null, analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, experience = null, targets = null, accuracy = null, toastTimer = null;
-let renderQueued = false, pendingRender = false;
+let today = null, trends = null, monthCal = null, cardio = null, coach = null, weekly = null, analyzer = null, weight = null, bodyfat = null, lifting = null, calories = null, profile = null, experience = null, targets = null, accuracy = null, toastTimer = null, toasts = 0;
+let renderQueued = false, pendingRender = false, knownToday = todayISO();
 
+// A phone often drops the app between sets, so a recent visit picks up where it was; otherwise Today.
 function initialTab() {
   const h = location.hash.slice(1);
   if (TABS.includes(h)) return h;
-  try { const t = localStorage.getItem(TAB_KEY); if (TABS.includes(t)) return t; } catch { /* ignore */ }
-  return 'calories';
+  try {
+    const [t, at] = String(localStorage.getItem(TAB_KEY)).split('|');
+    if (TABS.includes(t) && Date.now() - Number(at) < RESUME_MS) return t;
+  } catch { /* ignore */ }
+  return 'today';
 }
 
 /* ---------- helpers ---------- */
 
-function toast(msg) {
-  const el = $('toast');
+// A short message, with an optional action such as {label: 'Undo', run}. One with an action stays
+// longer, and doesn't leave while its button has focus or the pointer is on it.
+function toast(msg, action = null) {
+  const el = $('toast'), btn = $('toast-act');
+  toasts++;
   el.hidden = true;
-  el.textContent = msg;
+  $('toast-text').textContent = msg;
+  btn.hidden = !action;
+  btn.textContent = action?.label || '';
+  // Says it was undone, unless undoing had something to say itself (it failed).
+  btn.onclick = action ? async () => { const n = toasts; await action.run(); if (toasts === n) toast('Undone'); } : null;
   setTimeout(() => { el.hidden = false; }, 20);
+  const leave = () => {
+    if (action && (el.contains(document.activeElement) || el.matches(':hover'))) toastTimer = setTimeout(leave, 1500);
+    else el.hidden = true;
+  };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 3800);
+  toastTimer = setTimeout(leave, action ? 7000 : 3800);
 }
 
 function saveError(e) {
@@ -68,7 +89,9 @@ const isTyping = el => !!el?.matches?.('input:not([type="radio"]):not([type="che
 function renderActive() {
   renderDate();
   renderAppearance();
-  if (state.tab === 'calories') { calories?.render(); weekly?.render(); }
+  if (state.tab === 'today') today?.render();
+  else if (state.tab === 'calories') calories?.render();
+  else if (state.tab === 'progress') { trends?.render(); weekly?.render(); }
   else if (state.tab === 'weight') { weight?.render(); bodyfat?.render(); }
   else if (state.tab === 'lifting') { lifting?.render(); cardio?.render(); }
   else if (state.tab === 'calendar') monthCal?.render();
@@ -114,11 +137,16 @@ function setTab(tab, target) {
   state.tab = tab;
   document.body.dataset.tab = tab;
   for (const t of TABS) $(`view-${t}`).hidden = t !== tab;
-  document.querySelectorAll('.tabbar [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-  const slot = $(`view-${tab}`).querySelector('.date-slot');
-  if (slot) slot.append($('datebar'));
-  $('datebar').hidden = !slot;
-  try { localStorage.setItem(TAB_KEY, tab); } catch { /* ignore */ }
+  document.querySelectorAll('button[data-tab]').forEach(b => {
+    const on = b.dataset.tab === tab || (b.dataset.tab === 'progress' && !b.closest('.subnav') && PROGRESS.includes(tab));
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  for (const [cls, id] of [['.date-slot', 'datebar'], ['.subnav-slot', 'progress-nav']]) {
+    const slot = $(`view-${tab}`).querySelector(cls);
+    if (slot) slot.append($(id));
+    $(id).hidden = !slot;
+  }
+  try { localStorage.setItem(TAB_KEY, `${tab}|${Date.now()}`); } catch { /* ignore */ }
   renderActive();
   const el = target && $(target);
   if (el) el.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
@@ -145,14 +173,32 @@ function renderDate() {
 async function onReplace(date, entry) {
   if (!state.store) throw { code: 'not_ready' };
   const day = dayDoc(state.store, date);
-  const entries = day.entries.some(e => e.id === entry.id) ? day.entries.map(e => (e.id === entry.id ? entry : e)) : [...day.entries, entry];
-  await state.store.saveDay(date, { date, entries });
+  const was = day.entries.find(e => e.id === entry.id);
+  await state.store.saveDay(date, { date, entries: was ? day.entries.map(e => (e.id === entry.id ? entry : e)) : [...day.entries, entry] });
+  return was && (() => onReplace(date, was).catch(e => toast(saveError(e))));
 }
 
 async function onLog(entry) {
   if (!state.store) throw { code: 'not_ready' };
-  const day = dayDoc(state.store, state.date);
-  await state.store.saveDay(state.date, { date: state.date, entries: [...day.entries, entry] });
+  const date = state.date, day = dayDoc(state.store, date);
+  await state.store.saveDay(date, { date, entries: [...day.entries, entry] });
+  // Takes the meal back out: the undo in the message that confirms it.
+  return () => state.store.saveDay(date, { date, entries: dayDoc(state.store, date).entries.filter(e => e.id !== entry.id) }).catch(e => toast(saveError(e)));
+}
+
+// Opens a tab on today's date (Today's buttons act on today, whatever day another tab was left on).
+function openToday(tab, target) {
+  if (state.date !== todayISO()) state.date = todayISO();
+  setTab(tab, target);
+}
+
+// Left open past midnight, the app moves on to the new day if it was showing the old one.
+function rollOver() {
+  const now = todayISO();
+  if (now === knownToday) return;
+  const wasToday = state.date === knownToday;
+  knownToday = now;
+  if (wasToday) setDate(now); else renderActive();
 }
 
 // The most recent weigh-in by date, or null.
@@ -193,6 +239,8 @@ async function boot() {
   calories = initCalories({ ...base, date: () => state.date, setDate, measured: () => weight.measured(), goTo: setTab,
     editMeal: (d, e) => (analyzer ? analyzer.edit(d, e) : toast('The food tables are still loading. Try again in a moment.')) });
   weekly = initWeekly(base);
+  trends = initTrends({ ...base, renderStrength: r => lifting.renderProgress(r) });
+  today = initToday({ ...base, openToday, startWorkout: id => { openToday('lifting'); lifting.start(id); }, weighIn: kg => weight.save(todayISO(), kg) });
   cardio = initCardio({ ...base, date: () => state.date });
   coach = initCoach(base);
   monthCal = initMonthCalendar({ ...base, date: () => state.date, setDate, goTo: setTab });
@@ -205,15 +253,19 @@ async function boot() {
     d.addEventListener('toggle', () => { try { localStorage.setItem(key, d.open ? '1' : '0'); } catch { /* storage blocked */ } });
   });
   document.addEventListener('click', e => {
-    const tab = e.target.closest('.tabbar [data-tab]');
+    const tab = e.target.closest('button[data-tab]');
     if (tab) return setTab(tab.dataset.tab);
     const go = e.target.closest('[data-goto]');
-    if (go) setTab(go.dataset.goto, go.dataset.goto === 'settings' ? go.dataset.anchor || 'profile' : null);
+    if (go) setTab(go.dataset.goto, go.dataset.anchor || (go.dataset.goto === 'settings' ? 'profile' : null));
   });
+  addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TABS.includes(h) && h !== state.tab) setTab(h); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rollOver(); });
   $('day-prev').addEventListener('click', () => setDate(addDays(state.date, -1)));
   $('day-next').addEventListener('click', () => setDate(addDays(state.date, 1)));
   $('day-today').addEventListener('click', () => setDate(todayISO()));
 
+  // A field stops being marked wrong as soon as it's edited.
+  document.addEventListener('input', e => e.target.removeAttribute?.('aria-invalid'));
   // Keyboard up: hide the dock so it can't ride above the keyboard, and hold re-renders until done.
   document.addEventListener('focusin', e => { if (isTyping(e.target)) document.body.classList.add('typing'); });
   document.addEventListener('focusout', () => setTimeout(() => {
@@ -224,22 +276,25 @@ async function boot() {
   new ResizeObserver(([e]) => document.documentElement.style.setProperty('--dock-h', `${Math.round(e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight)}px`)).observe($('dock'));
 
   setTab(state.tab);
-  const storeP = openStore(onStoreChange);
+  // The log and the food tables load side by side; the log shows as soon as it's ready.
+  const foodsP = loadFoods();
+  foodsP.catch(() => { /* reported below */ });
+  state.store = await openStore(onStoreChange);
+  if (state.store.kind === 'memory' || (kind === 'claude' && state.store.kind === 'local')) {
+    $('store-note-text').textContent = state.store.kind === 'memory'
+      ? 'This browser isn’t letting LiftrTrackr save (private browsing?). Anything you log now is lost when you close it.'
+      : 'Saved in this browser only. Open this page on claude.ai while signed in to keep your log with your account.';
+    $('store-note').hidden = false;
+  }
+  renderActive();
   try {
-    const n = await loadFoods();
+    const n = await foodsP;
     $('food-count').textContent = `${n.toLocaleString()} foods are bundled with this app.`;
     analyzer = initAnalyzer({ onLog, onReplace, dateLabel, toast, saveError, store: () => state.store });
   } catch (e) {
     $('analyze-error-text').textContent = `${e.message || 'The food tables did not load.'} Reload to try again.`;
     $('analyze-error').hidden = false;
     $('capture').hidden = true;
-  }
-  state.store = await storeP;
-  if (state.store.kind === 'memory' || (kind === 'claude' && state.store.kind === 'local')) {
-    $('store-note-text').textContent = state.store.kind === 'memory'
-      ? 'This browser isn’t letting LiftrTrackr save (private browsing?). Anything you log now is lost when you close it.'
-      : 'Saved in this browser only. Open this page on claude.ai while signed in to keep your log with your account.';
-    $('store-note').hidden = false;
   }
   renderActive();
 }

@@ -1,4 +1,4 @@
-// Week in review, on the Calories tab: for one Monday–Sunday week, average calories and protein,
+// Week in review, on the Progress tab: for one Monday–Sunday week, average calories and protein,
 // carbs and fat a day, and the change in trend weight. Averages are over the days with meals logged,
 // so an unlogged day doesn't read as a day of eating nothing. Weight change is the smoothed trend
 // (weight.js) at the end of the week minus at the end of the week before; without an earlier
@@ -8,6 +8,7 @@ import { LB_PER_KG } from './metabolism.js';
 import { dayDoc, dayTotals } from './calories.js';
 import { bodyweightSeries } from './weight.js';
 import { dayNum } from './charts.js';
+import { skeleton } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +66,7 @@ export function render() {
   const current = w.sun >= ctx.today();
   $('week-title').textContent = `${current ? 'This week · ' : ''}${dateShort(w.mon)} – ${dateShort(w.sun)}`;
   $('week-next').disabled = back === 0;
-  if (!store) { el.innerHTML = '<p class="fine">Opening your log…</p>'; return; }
+  if (!store) { el.innerHTML = skeleton(); return; }
   if (!w.avg && !w.weight) { el.innerHTML = '<p class="empty">Nothing logged that week.</p>'; return; }
   const us = ctx.units() === 'us', u = us ? 'lb' : 'kg', toU = kg => (us ? kg * LB_PER_KG : kg);
   const rows = [];

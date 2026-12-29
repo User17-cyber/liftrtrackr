@@ -113,7 +113,7 @@ function update() {
 function fail(msg, focusId) {
   $('q-error').textContent = msg;
   $('q-error').hidden = false;
-  if (focusId) $(focusId).focus({ preventScroll: true });
+  if (focusId) { $(focusId).setAttribute('aria-invalid', 'true'); $(focusId).focus({ preventScroll: true }); }
 }
 
 async function onRemove() {
@@ -147,8 +147,8 @@ async function save() {
   const btn = $('q-log');
   btn.disabled = true;
   try {
-    await o.onLog(entry);
-    o.toast(`Logged ${o.meals[meal].toLowerCase()}: ${fmt(n.kcal)} kcal${keep ? ` · ${fav ? 'favorite updated' : 'saved to favorites'}` : ''}`);
+    const undo = await o.onLog(entry);
+    o.toast(`Logged ${o.meals[meal].toLowerCase()}: ${fmt(n.kcal)} kcal${keep ? `, ${fav ? 'favorite updated' : 'saved to favorites'}` : ''}`, undo && { label: 'Undo', run: undo });
     close();
     o.done();
   } catch (e) {

@@ -6,6 +6,7 @@
 import { sortable } from './drag-sort.js';
 import { isYouth } from './metabolism.js';
 import { experienceText } from './experience.js';
+import { skeleton } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -123,7 +124,7 @@ function moveExercise(itemEl, from, to) {
 
 export function render() {
   const el = $('split-body');
-  if (!ctx.store()) { el.innerHTML = '<p class="fine">Opening your training log…</p>'; return; }
+  if (!ctx.store()) { el.innerHTML = skeleton(); return; }
   if (editing) { $('split').open = true; if (!el.contains(document.activeElement)) el.innerHTML = editorHtml(); return; }
   const p = plan();
   // The card starts folded; with no split yet it opens so choosing one is easy to find.

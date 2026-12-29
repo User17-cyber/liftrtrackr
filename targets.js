@@ -1,4 +1,4 @@
-// Daily targets: the calorie target and macro goals the Calories tab measures against. By default the
+// Daily targets: the calorie target and macro goals the Food and Today tabs measure against. By default the
 // calorie target comes from the energy equations (Settings → Your details) and each macro shows its
 // recommended range; anything set in Settings → Daily targets replaces that. Saved on the profile as
 // `targets` ({kcal, protein, carb, fat}, each a number or null).

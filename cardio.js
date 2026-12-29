@@ -1,4 +1,4 @@
-// Cardio log, on the Lifting tab. Every session lives in one `cardio` document per person:
+// Cardio log, on the Workout tab. Every session lives in one `cardio` document per person:
 // {entries: [{id, d, type, min, effort, km?, hr?}]}, with effort 'easy' | 'moderate' | 'hard'.
 // Energy uses metabolic equivalents (METs). For walks and runs with a distance, the ACSM metabolic
 // equations give oxygen cost from speed (walking VO2 = 3.5 + 0.1 × m/min, running 3.5 + 0.2 × m/min,
@@ -75,7 +75,7 @@ export function bodyKg(store) {
   return s.length ? s.at(-1).trend : store?.profile?.weightKg || null;
 }
 
-let ctx, confirmDel = null;
+let ctx;
 
 export function initCardio(c) {
   ctx = c;
@@ -102,7 +102,6 @@ export function render() {
   const day = all.filter(e => e.d === date);
   const list = $('cd-list');
   list.innerHTML = day.length ? `<ul class="cd-list">${day.map(e => {
-    if (confirmDel === e.id) return `<li class="confirming" data-id="${esc(e.id)}"><span>Delete this ${esc(cardioLabel(e).toLowerCase())}?</span><span class="wl-confirm"><button type="button" class="link-btn danger" data-act="del-yes">Delete</button><button type="button" class="link-btn" data-act="del-no">Keep</button></span></li>`;
     const dist = e.km ? ` · ${fmt(us() ? e.km / KM_PER_MI : e.km, 2)} ${us() ? 'mi' : 'km'}` : '';
     const kcal = netKcal(e, kg);
     return `<li data-id="${esc(e.id)}"><span class="cd-main"><strong>${esc(cardioLabel(e))}</strong><span class="muted">${e.min} min · ${e.effort}${dist}${e.hr ? ` · ${e.hr} bpm` : ''}</span></span>`
@@ -143,11 +142,10 @@ async function save() {
 async function onListClick(e) {
   const b = e.target.closest('[data-act]'), id = b?.closest('li')?.dataset.id;
   if (!b || !id) return;
-  if (b.dataset.act === 'del') { confirmDel = id; render(); $('cd-list').querySelector('[data-act="del-no"]')?.focus(); return; }
-  confirmDel = null;
-  if (b.dataset.act === 'del-yes') {
-    const store = ctx.store();
-    try { await store.saveCardio({ entries: cardioEntries(store).filter(x => x.id !== id) }); } catch (err) { ctx.toast(ctx.saveError(err)); }
-  }
+  const store = ctx.store(), gone = cardioEntries(store).find(x => x.id === id);
+  if (b.dataset.act !== 'del' || !gone) return;
+  const put = entries => store.saveCardio({ entries }).catch(err => ctx.toast(ctx.saveError(err)));
+  await put(cardioEntries(store).filter(x => x.id !== id));
+  ctx.toast(`${cardioLabel(gone)} deleted`, { label: 'Undo', run: () => put([...cardioEntries(store), gone]) });
   render();
 }

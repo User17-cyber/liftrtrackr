@@ -42,7 +42,7 @@ export function mergeRefined(currentItems, reply, store, correction = '') {
     const first = { aiGrams: cur.aiGrams, aiFdcId: cur.aiFdcId, shownGrams: cur.shownGrams ?? cur.grams };
     if (!sameFood(cur, it)) return { ...it, ...first };
     if (cur.manual && !named(cur)) return { ...cur, ...first };
-    return { ...cur, ...first, label: it.label || cur.label, grams: it.grams, basis: it.basis || cur.basis, confidence: it.confidence, range: it.range, ask: it.ask };
+    return { ...cur, ...first, label: it.label || cur.label, grams: it.grams, basis: it.basis || cur.basis, confidence: it.confidence, range: it.range, ask: it.ask, manual: false };
   });
   return { title: fresh.title, items, addons: fresh.addons, notes: fresh.notes };
 }

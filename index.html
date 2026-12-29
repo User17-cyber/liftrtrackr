@@ -17,6 +17,9 @@
 <meta name="theme-color" content="#f2f5f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1311" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="food.css">
+<link rel="stylesheet" href="train.css">
+<link rel="stylesheet" href="progress.css">
 <link rel="stylesheet" href="coach.css">
 <script src="boot-theme.js"></script>
 </head>
@@ -25,14 +28,14 @@
 <div class="app">
   <header class="appbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg></span>LiftrTrackr</div>
-    <nav class="tabbar tabbar-top" aria-label="Sections">
-      <button type="button" data-tab="calories" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21V3c-2 1.5-3 4-3 7 0 1.7 1.3 3 3 3"/></svg>Calories</button>
-      <button type="button" data-tab="weight" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8.5 10.5a4 4 0 0 1 7 0M12 10.5l1.4-1.8"/></svg>Weight</button>
-      <button type="button" data-tab="lifting" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Lifting</button>
-      <button type="button" data-tab="calendar" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
-      <button type="button" data-tab="coach" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Coach</button>
-    <button type="button" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+    <nav class="tabbar tabbar-top" aria-label="Main">
+      <button type="button" data-tab="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2 12 4.5l8 6.7V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9.5 20v-5.5h5V20"/></svg><span>Today</span></button>
+      <button type="button" data-tab="calories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21V3c-2 1.5-3 4-3 7 0 1.7 1.3 3 3 3"/></svg><span>Food</span></button>
+      <button type="button" data-tab="lifting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg><span>Workout</span></button>
+      <button type="button" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v14a2 2 0 0 0 2 2h14"/><path d="m8 14.5 3.5-4 3 2.5L20 7"/></svg><span>Progress</span></button>
+      <button type="button" data-tab="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg><span>Coach</span></button>
     </nav>
+    <button type="button" class="settings-btn" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Settings</span></button>
   </header>
   <div id="install-hint" class="install-hint" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
@@ -47,36 +50,53 @@
     <button id="day-next" class="icon-btn" type="button" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
   </div>
 
+  <nav id="progress-nav" class="seg subnav" aria-label="Progress sections" hidden>
+    <button type="button" data-tab="progress">Trends</button>
+    <button type="button" data-tab="weight">Body weight</button>
+    <button type="button" data-tab="calendar">Calendar</button>
+  </nav>
+
   <main>
-    <!-- Calories -->
-    <section class="view" id="view-calories" aria-label="Calories">
-      <div class="view-head"><h1>Calories</h1><div class="date-slot"></div></div>
+    <!-- Today -->
+    <section class="view" id="view-today" aria-label="Today">
+      <div class="view-head"><h1>Today</h1><p id="td-date" class="view-date"></p></div>
+      <div id="td-body"></div>
+    </section>
+
+    <!-- Food -->
+    <section class="view" id="view-calories" aria-label="Food" hidden>
+      <div class="view-head"><h1>Food</h1><div class="date-slot"></div></div>
       <div class="view-grid">
         <div class="stack">
-          <div class="card" id="summary" aria-live="polite"></div>
+          <div class="card" id="summary"></div>
           <div class="card" id="log">
             <div class="card-head"><h2>Log a meal</h2></div>
             <div id="capture" class="capture" inert>
               <input type="file" id="photo-input" accept="image/*" multiple class="visually-hidden">
-              <label for="photo-input" id="dropzone" class="dropzone">
-                <span class="dz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
-                <span><strong>Add a meal photo</strong><span class="hint"><span class="hint-fine">Drop, choose or paste a photo</span><span class="hint-touch">Take a photo or pick one from your library</span></span><span class="hint dz-tip">Best results: a slight angle with a fork or your hand in view. You can add a side view too.</span></span>
-              </label>
+              <div id="ways" class="ways">
+                <div class="way-group" role="group" aria-labelledby="way-ai">
+                  <span class="field-label" id="way-ai">Estimate with Claude</span>
+                  <label for="photo-input" id="dropzone" class="way way-lead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</label>
+                  <button id="describe-btn" class="way" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h7"/></svg>Describe</button>
+                  <p id="ai-key-note" class="fine" hidden>Photo and Describe need your own Anthropic API key. <button type="button" class="link-btn" data-goto="settings" data-anchor="ai-settings">Add a key</button></p>
+                </div>
+                <div class="way-group" role="group" aria-labelledby="way-own">
+                  <span class="field-label" id="way-own">Enter it yourself</span>
+                  <button id="manual-btn" class="way" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search foods</button>
+                  <button id="numbers-btn" class="way" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h16M3.5 15h16"/></svg>Type numbers</button>
+                </div>
+              </div>
               <div id="photo-preview" class="photo-preview" hidden></div>
               <div id="note-wrap" class="field" hidden>
-                <label for="meal-note">Details the photo can't show <span class="opt">(optional)</span></label>
-                <textarea id="meal-note" rows="2" placeholder="Cooked in 1 tbsp olive oil · ate about half"></textarea>
-              </div>
-              <div class="capture-links">
-                <button id="describe-btn" class="link-btn" type="button">Describe a meal instead</button>
-                <button id="manual-btn" class="link-btn" type="button">Search foods</button>
-                <button id="numbers-btn" class="link-btn" type="button">Enter calories &amp; macros</button>
+                <label for="meal-note" id="meal-note-l">What did you eat?</label>
+                <textarea id="meal-note" rows="3" aria-describedby="meal-note-hint"></textarea>
+                <div class="hint" id="meal-note-hint"></div>
               </div>
               <div id="fav-strip" class="fav-strip" hidden>
                 <span class="field-label" id="fav-strip-h">Favorites</span>
                 <div id="fav-chips" class="fav-chips" role="group" aria-labelledby="fav-strip-h"></div>
               </div>
-              <button id="analyze-btn" class="btn btn-primary flow-primary" type="button" disabled>Analyze photo</button>
+              <div id="analyze-row" class="analyze-row" hidden><button id="analyze-btn" class="btn btn-primary" type="button" disabled>Analyze photo</button><button id="capture-back" class="btn btn-plain" type="button">Cancel</button></div>
             </div>
             <form id="quick" class="quick" hidden novalidate aria-labelledby="quick-h">
               <div class="quick-head"><h3 id="quick-h">Enter calories &amp; macros</h3><button type="button" class="link-btn" id="q-cancel">Cancel</button></div>
@@ -118,17 +138,8 @@
           </div>
         </div>
         <div class="stack">
-          <div class="card" id="week">
-            <div class="card-head"><h2>Week in review</h2></div>
-            <div class="cal-nav">
-              <button id="week-prev" class="icon-btn" type="button" aria-label="Earlier week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-              <span id="week-title" class="week-title" aria-live="polite"></span>
-              <button id="week-next" class="icon-btn" type="button" aria-label="Later week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-            </div>
-            <div id="week-out"></div>
-          </div>
           <div class="card" id="history">
-            <div class="card-head"><h2>Last 14 days</h2><span class="muted">tap a day</span></div>
+            <div class="card-head"><h2>Last 14 days</h2><span class="muted">kcal a day, tap to open</span></div>
             <div id="history-chart" class="chart"></div>
           </div>
           <div class="card" id="maintenance">
@@ -139,9 +150,10 @@
       </div>
     </section>
 
-    <!-- Weight -->
-    <section class="view" id="view-weight" aria-label="Weight" hidden>
-      <div class="view-head"><h1>Weight</h1></div>
+    <!-- Body weight -->
+    <section class="view" id="view-weight" aria-label="Body weight" hidden>
+      <div class="view-head"><h1>Progress</h1></div>
+      <div class="subnav-slot"></div>
       <div class="view-grid">
         <div class="stack">
           <div class="card">
@@ -154,10 +166,10 @@
             </form>
           </div>
           <div class="card">
-            <div class="card-head"><h2>Bodyweight</h2></div>
+            <div class="card-head"><h2>Weigh-ins and trend</h2></div>
             <div class="toolbar"><div class="seg seg-inline" id="wt-ranges" role="group" aria-label="Chart range"></div><div class="legend" aria-hidden="true"><span><span class="dot"></span>Weigh-in</span><span><span class="line"></span>Trend</span></div></div>
             <div id="wt-chart" class="chart"></div>
-            <p id="wt-readout" class="readout" aria-live="polite"></p>
+            <p id="wt-readout" class="readout"></p>
           </div>
           <div class="card" id="bodyfat">
             <div class="card-head"><h2>Body fat</h2></div>
@@ -190,22 +202,25 @@
     </section>
 
     <!-- Lifting -->
-    <section class="view" id="view-lifting" aria-label="Lifting" hidden>
-      <div class="view-head"><h1>Lifting</h1><div class="date-slot"></div></div>
+    <section class="view" id="view-lifting" aria-label="Workout" hidden>
+      <div class="view-head"><h1>Workout</h1><div class="date-slot"></div></div>
       <p id="lift-week" class="view-sub"></p>
       <div class="view-grid">
         <div class="stack">
-          <div class="card">
+          <div class="card" id="lift-card">
             <div class="card-head"><h2 id="lift-session-h">Session</h2></div>
             <div id="rest-timer" class="rest-bar" hidden></div>
             <div id="lift-session"></div>
-            <div class="add-ex">
+            <div class="add-ex" id="lift-add-row">
               <label class="visually-hidden" for="lift-new">Exercise to add</label>
               <input id="lift-new" type="text" list="lift-names" placeholder="Add an exercise" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="60">
               <button type="button" class="btn btn-tinted" id="lift-add">Add</button>
             </div>
             <datalist id="lift-names"></datalist>
+            <div id="lift-end"></div>
           </div>
+        </div>
+        <div class="stack">
           <div class="card" id="lift-wins" hidden>
             <div class="card-head"><h2>Since last time</h2><span class="muted" id="lift-wins-when"></span></div>
             <div id="lift-wins-body"></div>
@@ -228,8 +243,13 @@
               <p class="fine">Calories are estimates above what you’d burn at rest. They aren’t added to your calorie target, because your activity level already counts regular exercise.</p>
             </details>
           </div>
+          <details class="card fold" id="split" data-fold="lift-split">
+            <summary class="card-head"><h2>Training split</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
+            <div class="fold-tools"><button type="button" class="link-btn" id="split-edit" hidden>Edit split</button></div>
+            <div id="split-body"></div>
+          </details>
           <details class="card fold" id="lift-cal" data-fold="lift-cal">
-            <summary class="card-head"><h2>Workout calendar</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
+            <summary class="card-head"><h2>Planned and done</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
             <div class="fold-tools"><div class="seg seg-inline" id="cal-mode" role="group" aria-label="Calendar view"></div></div>
             <div class="cal-nav">
               <button id="cal-prev" class="icon-btn" type="button" aria-label="Earlier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
@@ -240,29 +260,47 @@
             <div id="cal-muscles"></div>
           </details>
         </div>
+      </div>
+    </section>
+
+    <!-- Progress: trends -->
+    <section class="view" id="view-progress" aria-label="Trends" hidden>
+      <div class="view-head"><h1>Progress</h1></div>
+      <div class="subnav-slot"></div>
+      <div class="range-row"><span class="field-label" id="tr-range-l">Time range</span><div class="seg seg-inline" id="tr-ranges" role="group" aria-labelledby="tr-range-l"></div></div>
+      <div class="view-grid even">
         <div class="stack">
-          <details class="card fold" id="split" data-fold="lift-split">
-            <summary class="card-head"><h2>Training split</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
-            <div class="fold-tools"><button type="button" class="link-btn" id="split-edit" hidden>Edit split</button></div>
-            <div id="split-body"></div>
-          </details>
-          <details class="card fold" data-fold="lift-progress">
-            <summary class="card-head"><h2>Progress</h2><svg class="fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>
+          <div class="card" id="tr-strength">
+            <div class="card-head"><h2>Strength</h2><button type="button" class="link-btn" data-goto="lifting">Workout</button></div>
             <div id="lift-progress"></div>
             <div id="lift-tools" hidden>
-              <div class="toolbar"><div class="seg seg-inline" id="lift-ranges" role="group" aria-label="Chart range"></div></div>
               <div id="lift-charts"></div>
-              <p id="lift-readout" class="readout" aria-live="polite"></p>
+              <p id="lift-readout" class="readout"></p>
+              <div id="lift-best"></div>
             </div>
-          </details>
+          </div>
+          <div class="card" id="tr-weight"></div>
+        </div>
+        <div class="stack">
+          <div class="card" id="tr-kcal"></div>
+          <div class="card" id="tr-protein"></div>
+          <div class="card" id="week">
+            <div class="card-head"><h2>Week in review</h2></div>
+            <div class="cal-nav">
+              <button id="week-prev" class="icon-btn" type="button" aria-label="Earlier week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+              <span id="week-title" class="week-title" aria-live="polite"></span>
+              <button id="week-next" class="icon-btn" type="button" aria-label="Later week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+            </div>
+            <div id="week-out"></div>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- Calendar -->
     <section class="view" id="view-calendar" aria-label="Calendar" hidden>
-      <div class="view-head"><h1>Calendar</h1></div>
-      <p class="view-sub">Calories, maintenance, macros, lifting and cardio, day by day.</p>
+      <div class="view-head"><h1>Progress</h1></div>
+      <div class="subnav-slot"></div>
       <div class="mc-layout">
         <div class="card">
           <div class="cal-nav">
@@ -281,10 +319,10 @@
     <!-- Coach -->
     <section class="view" id="view-coach" aria-label="Coach" hidden>
       <div class="view-head"><h1>Coach</h1><button type="button" class="link-btn" id="coach-clear" hidden>New chat</button></div>
-      <p class="view-sub">Ask about training, cardio or diet. Your coach reads your log.</p>
+      <p class="view-sub">Ask about training, cardio or diet. Answers use your log and cite their sources.</p>
       <div class="card coach-card">
         <div id="coach-log" class="coach-log" aria-live="polite"></div>
-        <div id="coach-starters" class="coach-starters"></div>
+        <div id="coach-starters" class="coach-starters" role="group" aria-label="Suggested questions"></div>
         <form id="coach-form" class="coach-form">
           <label class="visually-hidden" for="coach-input">Message to your coach</label>
           <textarea id="coach-input" rows="2" maxlength="4000" placeholder="Ask your coach…" enterkeyhint="send"></textarea>
@@ -319,31 +357,15 @@
                   <label><input type="radio" name="units" value="us">lb · ft/in</label>
                 </div>
               </div>
-              <div class="field"><span class="field-label">Gray numbers in each set</span>
-                <div class="seg" role="radiogroup" aria-label="Gray numbers in each set">
-                  <label><input type="radio" name="hints" value="aim" checked>Recommended aim</label>
-                  <label><input type="radio" name="hints" value="last">Last time</label>
-                </div>
-                <div class="hint">“Last time” also hides each exercise’s suggested aim and why.</div>
-              </div>
-              <div class="field"><span class="field-label">Estimated 1RM on each exercise</span>
-                <div class="seg" role="radiogroup" aria-label="Estimated 1RM on each exercise">
-                  <label><input type="radio" name="e1rm" value="show" checked>Show</label>
-                  <label><input type="radio" name="e1rm" value="hide">Hide</label>
-                </div>
-              </div>
-              <div class="field"><span class="field-label">Reps in reserve (RIR) on each set</span>
-                <div class="seg" role="radiogroup" aria-label="Reps in reserve (RIR) on each set">
-                  <label><input type="radio" name="rir" value="show" checked>Show</label>
-                  <label><input type="radio" name="rir" value="hide">Hide</label>
-                </div>
-                <div class="hint">How many more reps you could have done. 0 means you reached failure.</div>
-              </div>
             </div>
+          </div>
+          <div class="card" id="workout-prefs">
+            <div class="card-head"><h2>Workout logging</h2></div>
+            <div class="settings-form" id="workout-pref-fields"></div>
           </div>
           <div class="card" id="profile">
             <div class="card-head"><h2>Your details</h2></div>
-            <p class="fine" style="margin-bottom:12px">Used to estimate the calories you burn. Only you can see them.</p>
+            <p class="fine card-intro">Used to estimate the calories you burn. Only you can see them.</p>
             <form id="profile-form" class="settings-form" novalidate>
               <div class="field"><span class="field-label">Sex used by the equations</span>
                 <div class="seg" role="radiogroup" aria-label="Sex used by the equations">
@@ -367,7 +389,7 @@
           </div>
           <div class="card" id="experience">
             <div class="card-head"><h2>Lifting experience</h2></div>
-            <p class="fine" style="margin-bottom:12px">Newer lifters gain strength fastest, so this sets how big a step the weight suggestions take. The coach sees it too. It counts up on its own.</p>
+            <p class="fine card-intro">Newer lifters gain strength fastest, so this sets how big a step the weight suggestions take. The coach sees it too. It counts up on its own.</p>
             <form id="exp-form" class="settings-form" novalidate>
               <div class="field"><label for="exp-n">Time spent lifting</label>
                 <div class="field-row"><input id="exp-n" type="number" inputmode="decimal" min="0" max="960" step="any" placeholder="Not set"><select id="exp-u" aria-label="Unit"><option value="months">months</option><option value="years" selected>years</option></select></div>
@@ -379,7 +401,7 @@
           </div>
           <div class="card" id="targets">
             <div class="card-head"><h2>Daily targets</h2></div>
-            <p class="fine" style="margin-bottom:12px">Set your own calorie and macro goals. Leave a box blank to use the estimate from your details, or the recommended range for that macro.</p>
+            <p class="fine card-intro">Set your own calorie and macro goals. Leave a box blank to use the estimate from your details, or the recommended range for that macro.</p>
             <form id="targets-form" class="settings-form" novalidate>
               <div class="field"><label for="tg-kcal">Calories</label><div class="field-row"><input id="tg-kcal" type="number" inputmode="decimal" min="500" max="10000" step="any" enterkeyhint="next"><span class="u">kcal</span></div><div class="hint" id="tg-kcal-hint"></div></div>
               <fieldset class="quick-macros">
@@ -400,7 +422,7 @@
           <div class="card" id="ai-settings"></div>
           <div class="card" id="accuracy">
             <div class="card-head"><h2>Photo estimates</h2></div>
-            <p class="fine" style="margin-bottom:12px">Claude sizes portions against things in your photo. Telling it the size of your own dishes makes that more accurate. Leave any box blank.</p>
+            <p class="fine card-intro">Claude sizes portions against things in your photo. Telling it the size of your own dishes makes that more accurate. Leave any box blank.</p>
             <form id="acc-form" class="settings-form" novalidate>
               <div class="quick-row">
                 <div class="field"><label for="acc-plate">Dinner plate</label><div class="field-row"><input id="acc-plate" type="number" inputmode="decimal" step="any" placeholder="across"><span class="u" id="acc-plate-u">cm</span></div></div>
@@ -456,16 +478,15 @@
 
 <div class="dock" id="dock">
   <div id="actionbar" class="actionbar" hidden></div>
-  <nav class="tabbar tabbar-bottom" aria-label="Sections">
-    <button type="button" data-tab="calories" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21V3c-2 1.5-3 4-3 7 0 1.7 1.3 3 3 3"/></svg>Calories</button>
-    <button type="button" data-tab="weight" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8.5 10.5a4 4 0 0 1 7 0M12 10.5l1.4-1.8"/></svg>Weight</button>
-    <button type="button" data-tab="lifting" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Lifting</button>
-    <button type="button" data-tab="calendar" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
-    <button type="button" data-tab="coach" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Coach</button>
-    <button type="button" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+  <nav class="tabbar tabbar-bottom" aria-label="Main">
+    <button type="button" data-tab="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2 12 4.5l8 6.7V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9.5 20v-5.5h5V20"/></svg><span>Today</span></button>
+    <button type="button" data-tab="calories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21V3c-2 1.5-3 4-3 7 0 1.7 1.3 3 3 3"/></svg><span>Food</span></button>
+    <button type="button" data-tab="lifting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg><span>Workout</span></button>
+    <button type="button" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v14a2 2 0 0 0 2 2h14"/><path d="m8 14.5 3.5-4 3 2.5L20 7"/></svg><span>Progress</span></button>
+    <button type="button" data-tab="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg><span>Coach</span></button>
   </nav>
 </div>
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="toast" class="toast" hidden><span id="toast-text" role="status" aria-live="polite"></span><button type="button" id="toast-act" class="toast-act" hidden></button></div>
 <script type="module" src="app.js"></script>
 <!--/BODY-->
 </body>

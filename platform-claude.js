@@ -7,6 +7,7 @@
 export const kind = 'claude';
 export { openStore } from './store-cloud.js';
 export const canSearchWeb = () => false;
+export const aiReady = () => true;
 
 let sampleP = null;
 const getSample = () => (sampleP ||= window.claude?.use ? window.claude.use('sample') : Promise.resolve(null));

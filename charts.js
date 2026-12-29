@@ -1,11 +1,11 @@
 // Time-series charts as inline SVG on a day axis: lines, dots and bars, a dashed reference line, and a
-// hover guide that several charts can share (the lifting tab scrubs three charts at once).
+// hover guide that several charts can share (the strength card scrubs two charts at once).
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d });
 export const DAY = 864e5;
 export const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY); };
-const niceStep = raw => [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 250, 500, 1000].find(s => s >= raw) || 2000;
+const niceStep = raw => [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => s >= raw) || 2000;
 
 function xLabel(day, span) {
   const d = new Date(day * DAY + new Date().getTimezoneOffset() * 6e4);
@@ -16,25 +16,27 @@ function xLabel(day, span) {
 /**
  * Draws into `el`. cfg: { start, end (day numbers), height, empty (message),
  *   series: [{ type: 'line' | 'dots' | 'bars', pts: [{ day, v, hl }] }],
- *   minSpread, zero (y axis starts at 0), ref: { v, label } (dashed line), decimals }.
+ *   unit (named above the axis), minSpread, zero (y axis starts at 0), ref: { v, label } (dashed line),
+ *   decimals, barDays (days each bar stands for, 1 unless set) }.
  * Returns a view for hoverAt(), or null when there is nothing to draw.
  */
 export function timeChart(el, cfg) {
   const all = cfg.series.flatMap(s => s.pts.filter(p => p.day >= cfg.start && p.day <= cfg.end));
   if (!all.length) { el.innerHTML = `<p class="chart-empty">${esc(cfg.empty || 'Nothing to show yet.')}</p>`; return null; }
   const W = Math.max(280, Math.round(el.clientWidth || 600)), H = cfg.height || 170;
-  const pad = { l: 40, r: 10, t: 12, b: 26 };
+  const pad = { l: 40, r: 10, t: cfg.unit ? 26 : 12, b: 26 };
   let lo = Math.min(...all.map(p => p.v)), hi = Math.max(...all.map(p => p.v));
   if (cfg.ref && cfg.ref.v >= lo - (hi - lo) && cfg.ref.v <= hi + (hi - lo)) { lo = Math.min(lo, cfg.ref.v); hi = Math.max(hi, cfg.ref.v); }
   const spread = Math.max(hi - lo, cfg.minSpread || 1), mid = (hi + lo) / 2;
-  const step = niceStep((spread * 1.25) / 4);
+  // Four to six gridlines: from zero the whole height counts, not just the spread of the data.
+  const step = niceStep(cfg.zero ? (hi * 1.12) / 5 : (spread * 1.25) / 4);
   lo = cfg.zero ? 0 : Math.floor((mid - spread * 0.62) / step) * step;
   hi = Math.ceil((cfg.zero ? hi * 1.12 : mid + spread * 0.62) / step) * step || step;
   const span = Math.max(1, cfg.end - cfg.start);
   const x = d => pad.l + (W - pad.l - pad.r) * ((d - cfg.start) / span);
   const y = v => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / Math.max(1e-9, hi - lo));
   const dec = cfg.decimals ?? (step < 1 ? 1 : 0);
-  let svg = '';
+  let svg = cfg.unit ? `<text class="unit" x="0" y="11">${esc(cfg.unit)}</text>` : '';
   for (let v = lo; v <= hi + 1e-9; v += step) {
     svg += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v, dec)}</text>`;
   }
@@ -43,10 +45,7 @@ export function timeChart(el, cfg) {
     const d = Math.round(cfg.start + (span * i) / (nT - 1));
     svg += `<text x="${x(d)}" y="${H - 7}" text-anchor="${i === 0 ? 'start' : i === nT - 1 ? 'end' : 'middle'}">${esc(xLabel(d, span))}</text>`;
   }
-  if (cfg.ref && cfg.ref.v >= lo && cfg.ref.v <= hi) {
-    svg += `<line class="goal" x1="${pad.l}" x2="${W - pad.r}" y1="${y(cfg.ref.v)}" y2="${y(cfg.ref.v)}"/><text x="${pad.l + 4}" y="${y(cfg.ref.v) - 5}">${esc(cfg.ref.label)}</text>`;
-  }
-  const bw = Math.max(3, Math.min(14, ((W - pad.l - pad.r) / (span + 1)) * 0.7));
+  const bw = Math.max(2, Math.min(18, ((W - pad.l - pad.r) / (span + 1)) * 0.7 * (cfg.barDays || 1)));
   for (const s of cfg.series) {
     const pts = s.pts.filter(p => p.day >= cfg.start && p.day <= cfg.end);
     if (s.type === 'bars') {
@@ -57,6 +56,10 @@ export function timeChart(el, cfg) {
     if (s.type === 'dots' || (s.type === 'line' && s.markers)) {
       svg += pts.length > 600 ? '' : pts.map(p => `<circle class="${p.hl ? 'pt-hl' : s.type === 'dots' ? 'pt' : 'pt-main'}" cx="${x(p.day).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${p.hl ? 4.5 : 3}"/>`).join('');
     }
+  }
+  // The reference line goes over the bars, its label beside the unit where nothing is drawn under it.
+  if (cfg.ref && cfg.ref.v >= lo && cfg.ref.v <= hi) {
+    svg += `<line class="goal" x1="${pad.l}" x2="${W - pad.r}" y1="${y(cfg.ref.v)}" y2="${y(cfg.ref.v)}"/>${cfg.unit ? `<line class="goal" x1="${W - pad.r - 18}" x2="${W - pad.r}" y1="7" y2="7"/><text x="${W - pad.r - 24}" y="11" text-anchor="end">${esc(cfg.ref.label)}</text>` : `<text x="${pad.l + 4}" y="${y(cfg.ref.v) - 5}">${esc(cfg.ref.label)}</text>`}`;
   }
   svg += '<g class="hover" visibility="hidden"><line class="guide"/><circle class="pt-hover" r="5"/></g>';
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(cfg.label || 'Chart')}">${svg}</svg>`;

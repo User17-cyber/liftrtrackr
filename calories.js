@@ -1,7 +1,8 @@
-// Calories tab: the day's ring and macros, the meal list, the 14-day chart and the maintenance card.
-// The week-in-review card is weekly.js.
+// Food tab: the day's calories and macros (day-summary.js), the meal list, the 14-day chart and the
+// maintenance card. Logging a meal is analyze.js and quick-add.js.
 import { foodUrl, foodRef } from './usda.js';
-import { AMDR, macroRanges } from './metabolism.js';
+import { daySummary, macroNotes } from './day-summary.js';
+import { ICON, skeleton } from './ui.js';
 import { targetsFor } from './targets.js';
 import { MEALS } from './analyze.js';
 import { findFavorite, saveFavorite, removeFavorite } from './favorites.js';
@@ -12,7 +13,6 @@ const fmt = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFrac
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r10 = n => Math.round(n / 10) * 10;
 const MEAL_ORDER = { breakfast: 0, lunch: 1, snack: 2, dinner: 3 };
-const MACROS = [['protein', 'P', 'Protein'], ['carb', 'C', 'Carbs'], ['fat', 'F', 'Fat']];
 const STAR = '<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
 const CHEVRON = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -20,7 +20,7 @@ const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new D
 const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
 const dateLong = s => parseISO(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
-let ctx, openMeal = null, confirmDelete = null;
+let ctx, openMeal = null;
 
 export function dayDoc(store, date) {
   const d = store?.days?.[date];
@@ -59,52 +59,11 @@ export function render() {
 /* ---------- today ---------- */
 
 function renderSummary() {
-  const date = ctx.date(), today = date === ctx.today();
-  const t = dayTotals(dayDoc(ctx.store(), date));
-  const tg = targetsFor(ctx.store(), ctx.units()), est = tg.est;
-  const target = tg.kcal, maint = est ? r10(est.maintenance) : null;
-  const R = 56, C = 2 * Math.PI * R;
-  const frac = target ? Math.min(1, t.kcal / target) : t.kcal > 0 ? 1 : 0;
-  const left = target ? target - t.kcal : null;
-  const center = target
-    ? `<b>${fmt(Math.abs(left))}</b><span>${left >= 0 ? 'kcal left' : 'kcal over'}</span>`
-    : `<b>${fmt(t.kcal)}</b><span>kcal eaten</span>`;
-  const kv = [['Eaten', `${fmt(t.kcal)}`]];
-  if (target) kv.push([tg.source === 'estimate' ? 'Target' : 'Your target', fmt(target)]);
-  if (maint && maint !== target) kv.push(['Maintenance', fmt(maint)]);
-  const ref = target || 2000, ranges = macroRanges(ref, est?.protein, est?.amdr);
-  const macros = MACROS.map(([k, key, label]) => {
-    const g = t[k], r = ranges[k], a = AMDR[k], goal = tg.macros[k];
-    const share = t.kcal ? Math.round((g * a.kcalPerG / t.kcal) * 100) : 0;
-    // Your own goal shows as a mark on the bar; otherwise the recommended range is shaded.
-    const scale = goal != null ? Math.max(goal * 1.15, g * 1.05, 1) : Math.max(r.max * 1.1, g * 1.05);
-    const mark = goal != null
-      ? `<div class="goal" style="left:${(goal / scale) * 100}%"></div>`
-      : `<div class="band" style="left:${(r.min / scale) * 100}%;width:${((r.max - r.min) / scale) * 100}%;background:var(--${k})"></div>`;
-    const note = goal != null
-      ? `Goal ${fmt(goal)} g${g < goal ? ` · ${fmt(goal - g)} g to go` : g > goal ? ` · ${fmt(g - goal)} g over` : ' · reached'}`
-      : `Recommended ${fmt(r.min)}–${fmt(r.max)} g${k === 'protein' && est ? (est.protein ? `, ${est.protein.why}` : `, at least ${fmt(est.proteinRda)} g`) : ''}`;
-    return `<div class="macro">
-      <span class="mkey" style="background:var(--${k})" aria-hidden="true">${key}</span>
-      <span class="mname">${label}</span>
-      <span class="mval">${fmt(g)} g <small>${share}%</small></span>
-      <div class="mbar" role="img" aria-label="${label}: ${fmt(g)} g eaten, ${goal != null ? `goal ${fmt(goal)} g` : `recommended ${fmt(r.min)} to ${fmt(r.max)} g`}">
-        ${mark}
-        <div class="fill" style="transform:scaleX(${Math.min(1, g / scale)});background:var(--${k})"></div>
-      </div>
-      <span class="mrange">${note}</span>
-    </div>`;
-  }).join('');
-  $('summary').innerHTML = `<h2 class="visually-hidden">${today ? 'Today' : esc(dateLong(date))}</h2>
-    <div class="ring-row">
-      <div class="ring" role="img" aria-label="${fmt(t.kcal)} kcal eaten${target ? ` of ${fmt(target)}` : ''}">
-        <svg viewBox="0 0 132 132" aria-hidden="true"><circle class="track" cx="66" cy="66" r="${R}"/><circle class="prog" cx="66" cy="66" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg>
-        <div class="ring-center">${center}</div>
-      </div>
-      <dl class="kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
-        ${target ? '' : '<div><dt><button type="button" class="link-btn" data-goto="settings" data-anchor="targets">Set a target</button></dt><dd></dd></div>'}</dl>
-    </div>
-    <div class="macros">${macros}</div>`;
+  const date = ctx.date(), t = dayTotals(dayDoc(ctx.store(), date)), open = $('macro-notes')?.open;
+  if (!ctx.store()) { $('summary').innerHTML = skeleton('Opening your log', 5); return; }
+  $('summary').innerHTML = `<h2 class="visually-hidden">Calories and macros, ${date === ctx.today() ? 'today' : esc(dateLong(date))}</h2>
+    ${daySummary(t, ctx.store(), ctx.units())}
+    <details class="disclose" id="macro-notes"${open ? ' open' : ''}><summary>${ICON.chevron}Where these amounts come from</summary><ul class="macro-notes">${macroNotes(t, ctx.store(), ctx.units())}</ul></details>`;
 }
 
 /* ---------- meals ---------- */
@@ -128,25 +87,23 @@ function mealHtml(e) {
     : `<span class="meal-thumb" aria-hidden="true">${esc((MEALS[e.meal] || 'M')[0])}</span>`;
   const time = e.at ? new Date(e.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
   const items = Array.isArray(e.items) ? e.items : [];
-  const open = openMeal === e.id, confirming = confirmDelete === e.id;
+  const open = openMeal === e.id, est = items.some(it => it.amt === 'est');
   const id = `md-${esc(e.id)}`;
   return `<article class="meal" data-id="${esc(e.id)}">
     <button type="button" class="meal-row" data-act="toggle" aria-expanded="${open}" aria-controls="${id}">
       ${thumb}
-      <span><span class="meal-title">${esc(e.title)}</span><span class="meal-sub">${esc(MEALS[e.meal] || 'Meal')}${time ? ` · ${esc(time)}` : ''}</span></span>
+      <span><span class="meal-title">${esc(e.title)}</span><span class="meal-sub">${esc(MEALS[e.meal] || 'Meal')}${time ? ` · ${esc(time)}` : ''}${est ? ' <span class="amt amt-est">Estimate</span>' : ''}</span></span>
       <span class="meal-kcal"><b>${fmt(e.totals?.kcal)}</b>kcal</span>
       ${CHEVRON}
     </button>
     <div class="meal-detail" id="${id}" ${open ? '' : 'hidden'}>
       ${items.map((it, i) => {
         const fav = !!findFavorite(ctx.store(), it.label);
-        return `<div class="md-row"><span>${esc(it.label)}${it.servings > 0 && it.servings !== 1 ? ` × ${Number(it.servings).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ''} <span class="muted">· ${it.grams != null ? `${fmt(it.grams)}&nbsp;g · ` : ''}${sourceLink(it)}</span></span>
+        return `<div class="md-row"><span>${esc(it.label)}${it.servings > 0 && it.servings !== 1 ? ` × ${Number(it.servings).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ''}<span class="md-sub">${it.grams != null ? `${fmt(it.grams)}&nbsp;g · ` : ''}${sourceLink(it)}</span>${it.amt === 'est' ? '<span class="amt amt-est">Estimated portion</span>' : it.amt === 'ok' ? '<span class="amt amt-ok">Portion confirmed</span>' : ''}</span>
           <span class="md-end"><span class="num nowrap">${fmt(it.n?.kcal)} kcal</span><button type="button" class="fav-btn" data-act="fav" data-i="${i}" aria-pressed="${fav}" aria-label="${esc(`${fav ? 'Remove' : 'Save'} ${it.label} ${fav ? 'from' : 'to'} favorites`)}">${STAR}</button></span></div>`;
       }).join('')}
       <div class="md-macros">Protein ${fmt(e.totals?.protein)} g · Carbs ${fmt(e.totals?.carb)} g · Fat ${fmt(e.totals?.fat)} g</div>
-      <div class="meal-tools">${confirming
-        ? '<span>Delete this meal?</span><button type="button" class="link-btn danger" data-act="delete-yes">Delete</button><button type="button" class="link-btn" data-act="delete-no">Keep it</button>'
-        : '<button type="button" class="link-btn" data-act="edit">Edit meal or add photos</button><button type="button" class="link-btn danger" data-act="delete">Delete meal</button>'}</div>
+      <div class="meal-tools"><button type="button" class="link-btn" data-act="edit">${est ? 'Check or edit portions' : 'Edit meal'}</button><button type="button" class="link-btn danger" data-act="delete">Delete</button></div>
     </div>
   </article>`;
 }
@@ -159,9 +116,9 @@ function renderMeals() {
   // A redraw (say, after a star syncs) keeps focus on the same control.
   const a = document.activeElement, mealId = a?.closest?.('#meal-list .meal')?.dataset.id;
   const again = mealId && a.dataset.act ? `.meal[data-id="${CSS.escape(mealId)}"] [data-act="${a.dataset.act}"]${a.dataset.i ? `[data-i="${a.dataset.i}"]` : ''}` : null;
-  $('meal-list').innerHTML = !ctx.store() ? '<p class="fine">Opening your log…</p>'
+  $('meal-list').innerHTML = !ctx.store() ? skeleton()
     : entries.length ? entries.map(mealHtml).join('')
-    : `<p class="empty">Nothing logged ${today ? 'yet today' : 'on this day'}. Meals you add appear here; tap one to see its foods.</p>`;
+    : `<p class="empty">Nothing logged ${today ? 'yet today' : 'on this day'}.</p>`;
   if (again) document.querySelector(again)?.focus({ preventScroll: true });
 }
 
@@ -169,23 +126,21 @@ async function onMealClick(ev) {
   const btn = ev.target.closest('button[data-act]');
   if (!btn) return;
   const id = btn.closest('.meal').dataset.id, act = btn.dataset.act, date = ctx.date();
-  if (act === 'toggle') { openMeal = openMeal === id ? null : id; confirmDelete = null; }
+  if (act === 'toggle') { openMeal = openMeal === id ? null : id; }
   if (act === 'edit') { const e = dayDoc(ctx.store(), date).entries.find(x => x.id === id); if (e) ctx.editMeal(date, e); return; }
-  if (act === 'delete') confirmDelete = id;
-  if (act === 'delete-no') confirmDelete = null;
   if (act === 'fav') await toggleFavorite(dayDoc(ctx.store(), date).entries.find(e => e.id === id)?.items?.[Number(btn.dataset.i)]);
-  if (act === 'delete-yes') {
-    confirmDelete = null; openMeal = null;
-    const day = dayDoc(ctx.store(), date);
+  if (act === 'delete') {
+    openMeal = null;
+    const entries = dayDoc(ctx.store(), date).entries, gone = entries.find(e => e.id === id), save = list => ctx.store().saveDay(date, { date, entries: list });
     try {
-      await ctx.store().saveDay(date, { date, entries: day.entries.filter(e => e.id !== id) });
-      ctx.toast('Meal deleted');
+      await save(entries.filter(e => e.id !== id));
+      ctx.toast(`${gone?.title || 'Meal'} deleted`, gone && { label: 'Undo', run: () => save([...dayDoc(ctx.store(), date).entries, gone]).catch(e => ctx.toast(ctx.saveError(e))) });
     } catch (e) { ctx.toast(ctx.saveError(e)); }
   }
   renderMeals();
   renderSummary();
-  const again = act === 'fav' ? `fav"][data-i="${btn.dataset.i}` : act === 'delete' ? 'delete-no' : act === 'toggle' ? 'toggle' : 'delete';
-  if (act !== 'delete-yes') document.querySelector(`.meal[data-id="${CSS.escape(id)}"] [data-act="${again}"]`)?.focus({ preventScroll: true });
+  const again = act === 'fav' ? `fav"][data-i="${btn.dataset.i}` : 'toggle';
+  if (act !== 'delete') document.querySelector(`.meal[data-id="${CSS.escape(id)}"] [data-act="${again}"]`)?.focus({ preventScroll: true });
 }
 
 // A star on a logged food saves what was eaten (one serving's worth) as a favorite, or removes it.
@@ -208,7 +163,7 @@ function renderHistory() {
   const el = $('history-chart');
   if (!el || el.closest('[hidden]')) return;
   const W = Math.max(280, Math.round(el.clientWidth || 600)), H = 170;
-  const pad = { l: 34, r: 4, t: 14, b: 36 };
+  const pad = { l: 42, r: 4, t: 14, b: 36 };
   const days = Array.from({ length: 14 }, (_, i) => addDays(ctx.today(), i - 13));
   const vals = days.map(d => dayTotals(dayDoc(ctx.store(), d)).kcal);
   const target = targetsFor(ctx.store(), ctx.units()).kcal;
@@ -218,7 +173,7 @@ function renderHistory() {
   const y = v => pad.t + (H - pad.t - pad.b) * (1 - v / max);
   const slot = (W - pad.l - pad.r) / 14, bw = Math.min(22, slot * 0.58);
   let svg = '';
-  for (let v = 0; v <= max; v += step) svg += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${v >= 1000 ? `${v / 1000}k` : v}</text>`;
+  for (let v = 0; v <= max; v += step) svg += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
   days.forEach((d, i) => {
     const x = pad.l + slot * i + (slot - bw) / 2, v = vals[i], dt = parseISO(d), sel = d === ctx.date();
     const label = `${dateLong(d)}: ${v ? `${fmt(v)} kcal` : 'nothing logged'}`;
@@ -256,7 +211,7 @@ function renderTdee() {
     <details class="disclose">
       <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>How this is calculated</summary>
       <table class="eq-table"><thead><tr><th>Equation</th><th>Resting</th><th>× ${est.factor}</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}). NASEM 2023 gives the day’s total directly, from doubly labelled water studies, for its matching activity category.${est.youth ? ' Ages 16–18 also add 20 kcal a day for growth. If you lift, Reale’s equation, measured in teen athletes, is shown as a cross-check.' : ''}${est.bodyFat != null ? ` Lean-mass equations use ${fmt(est.bodyFat, 1)}% body fat${ctx.store()?.profile?.bodyFat > 0 ? '' : ', from your latest tape measurements'}.` : ''} With 6 or more workouts in the last 4 weeks, Cunningham (with body fat) or ten Haaf’s athlete equation (ages 18–35) is used for adults: in recreational athletes both were within 10% for about 4 in 5 people (ten Haaf & Weijs 2014). Log meals and weigh-ins for about four weeks and the Weight tab measures your real maintenance; the two are then combined, each weighted by how certain it is.</p>
+      <p class="fine">Resting energy times your activity factor (${esc(est.activity.label.toLowerCase())}). NASEM 2023 gives the day’s total directly, from doubly labelled water studies, for its matching activity category.${est.youth ? ' Ages 16–18 also add 20 kcal a day for growth. If you lift, Reale’s equation, measured in teen athletes, is shown as a cross-check.' : ''}${est.bodyFat != null ? ` Lean-mass equations use ${fmt(est.bodyFat, 1)}% body fat${ctx.store()?.profile?.bodyFat > 0 ? '' : ', from your latest tape measurements'}.` : ''} With 6 or more workouts in the last 4 weeks, Cunningham (with body fat) or ten Haaf’s athlete equation (ages 18–35) is used for adults: in recreational athletes both were within 10% for about 4 in 5 people (ten Haaf & Weijs 2014). Log meals and weigh-ins for about four weeks and Progress → Body weight measures your real maintenance; the two are then combined, each weighted by how certain it is.</p>
     </details>
   </div>`;
 }

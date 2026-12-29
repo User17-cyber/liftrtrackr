@@ -23,7 +23,16 @@ export const ACCENTS = [
 // 'last' hides the aim and grays in last time's sets instead.
 // e1rm: whether each exercise in the session shows its estimated one-rep max.
 // rir: whether each set has a reps-in-reserve box.
-const DEFAULTS = { scheme: 'system', accent: 'spinach', units: null, hints: 'aim', e1rm: 'show', rir: 'show' };
+// autorest: whether the rest timer starts by itself when a set is logged.
+const DEFAULTS = { scheme: 'system', accent: 'spinach', units: null, hints: 'aim', e1rm: 'show', rir: 'show', autorest: 'on' };
+const LIFT_PREFS = ['hints', 'e1rm', 'rir', 'autorest'];
+// Settings → Workout logging: [name, label, [[value, label], …], hint].
+const LIFT_FIELDS = [
+  ['hints', 'Suggested numbers in each set', [['aim', 'Recommended aim'], ['last', 'Last time']], '“Last time” also hides each exercise’s suggested aim and why.'],
+  ['rir', 'Reps in reserve (RIR) on each set', [['show', 'Show'], ['hide', 'Hide']], 'How many more reps you could have done. 0 means you reached failure.'],
+  ['e1rm', 'Estimated 1RM on each exercise', [['show', 'Show'], ['hide', 'Hide']], ''],
+  ['autorest', 'Rest timer after each set', [['on', 'Start on its own'], ['off', 'Only when I tap']], ''],
+];
 let ctx;
 
 function cached() { try { return JSON.parse(localStorage.getItem(CACHE)) || {}; } catch { return {}; } }
@@ -36,6 +45,7 @@ export function currentPrefs() {
   if (p.hints !== 'last') p.hints = 'aim';
   if (p.e1rm !== 'hide') p.e1rm = 'show';
   if (p.rir !== 'hide') p.rir = 'show';
+  if (p.autorest !== 'off') p.autorest = 'on';
   return p;
 }
 
@@ -49,17 +59,22 @@ export function applyPrefs(p = currentPrefs()) {
 export function initAppearance(c) {
   ctx = c;
   $('swatches').innerHTML = ACCENTS.map(a => `<label class="swatch"><input type="radio" name="accent" value="${a.id}"><i style="--sw:${a.sw}"></i>${a.label}</label>`).join('');
-  $('appearance').addEventListener('change', async e => {
+  $('workout-pref-fields').innerHTML = LIFT_FIELDS.map(([name, label, options, hint]) => `<div class="field"><span class="field-label">${label}</span>
+    <div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}">${l}</label>`).join('')}</div>
+    ${hint ? `<div class="hint">${hint}</div>` : ''}</div>`).join('');
+  const onChange = async e => {
     const t = e.target;
-    if (!['scheme', 'accent', 'units', 'hints', 'e1rm', 'rir'].includes(t.name)) return;
+    if (!['scheme', 'accent', 'units', ...LIFT_PREFS].includes(t.name)) return;
     const next = { ...currentPrefs(), [t.name]: t.value };
     applyPrefs(next);
     if (t.name === 'units') ctx.onUnits();
     // The lifting tab redraws after the save, since currentPrefs() reads the store's saved prefs first.
-    try { await ctx.store()?.savePrefs({ scheme: next.scheme, accent: next.accent, units: next.units, hints: next.hints, e1rm: next.e1rm, rir: next.rir }); }
+    try { await ctx.store()?.savePrefs({ scheme: next.scheme, accent: next.accent, units: next.units, ...Object.fromEntries(LIFT_PREFS.map(k => [k, next[k]])) }); }
     catch (err) { ctx.toast(ctx.saveError(err)); }
-    if (['hints', 'e1rm', 'rir'].includes(t.name)) ctx.onLiftPrefs();
-  });
+    if (LIFT_PREFS.includes(t.name)) ctx.onLiftPrefs();
+  };
+  $('appearance').addEventListener('change', onChange);
+  $('workout-prefs').addEventListener('change', onChange);
   render();
 }
 
@@ -67,8 +82,8 @@ export function initAppearance(c) {
 export function render() {
   const p = currentPrefs();
   applyPrefs(p);
-  for (const [name, value] of [['scheme', p.scheme], ['accent', p.accent], ['units', ctx.units()], ['hints', p.hints], ['e1rm', p.e1rm], ['rir', p.rir]]) {
-    const el = document.querySelector(`#appearance input[name="${name}"][value="${value}"]`);
+  for (const [name, value] of [['scheme', p.scheme], ['accent', p.accent], ['units', ctx.units()], ...LIFT_PREFS.map(k => [k, p[k]])]) {
+    const el = document.querySelector(`#view-settings input[name="${name}"][value="${value}"]`);
     if (el && !el.checked) el.checked = true;
   }
 }

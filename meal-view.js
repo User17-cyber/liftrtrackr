@@ -3,6 +3,7 @@
 import { getFood, getPortions, nutrientsFor, sumNutrients } from './usda.js';
 import { customNutrients, sourceInfo } from './food-ai.js';
 import { itemWarnings } from './accuracy.js';
+import { amountState } from './meal-edit.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -13,14 +14,27 @@ export const itemPortions = it => (it.custom ? [it.custom.serving] : getPortions
 export const macroLine = n => `Protein ${fmt(n.protein)} g · Carbs ${fmt(n.carb)} g · Fat ${fmt(n.fat)} g`;
 export const warningsHtml = it => itemWarnings(it).map(w => `<span class="item-warn">${esc(w)}</span>`).join('');
 
+// Whose amount this is. An estimate shows its likely range and how sure Claude is, with one tap to
+// accept it as it stands; changing the amount confirms it too.
+export function statusHtml(it) {
+  const s = amountState(it);
+  if (s === 'ok') return '<span class="amt amt-ok">Portion confirmed</span>';
+  if (s !== 'est') return '';
+  const range = it.range ? `, likely ${fmt(it.grams * it.range[0])}–${fmt(it.grams * it.range[1])} g` : '';
+  return `<span class="amt amt-est">Estimate${range}</span><button type="button" class="link-btn amt-yes" data-confirm aria-label="Confirm ${esc(it.label)}, ${fmt(it.grams)} grams">Confirm</button>`;
+}
+
+// Why this amount, and how sure Claude is of it (only while it's still an estimate).
+const CONF = { high: 'Claude is fairly sure.', medium: 'Worth a quick check.', low: 'Claude isn’t sure, so check this one.' };
+export const basisText = it => [it.basis && `${it.basis.replace(/\.$/, '')}.`, amountState(it) === 'est' && CONF[it.confidence]].filter(Boolean).join(' ');
+
 export function itemHtml(it, i) {
   const n = itemNutrients(it), src = sourceInfo(it);
   const portions = itemPortions(it);
-  const conf = it.confidence ? `<span class="conf conf-${it.confidence}">${{ high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence, check the grams' }[it.confidence]}</span>` : '';
-  const range = it.range ? `<span class="item-range">Likely ${fmt(it.grams * it.range[0])}–${fmt(it.grams * it.range[1])} g</span>` : '';
   return `<div class="item" data-i="${i}">
     <div class="item-top">
       <input type="text" class="item-name" value="${esc(it.label)}" maxlength="80" aria-label="Food name">
+      <label class="item-kcal"><input type="number" class="kcal-in" inputmode="numeric" min="0" step="1" value="${Math.round(n.kcal)}" aria-label="Calories for ${esc(it.label)}">kcal</label>
       <button type="button" class="remove-btn" aria-label="Remove ${esc(it.label)}">${ICON_X}</button>
     </div>
     <div class="item-match"><span class="src">${esc(src.chip)}</span>${src.href ? `<a href="${esc(src.href)}" target="_blank" rel="noopener">${esc(src.text)}</a>` : esc(src.text)} · <button type="button" class="link-btn change">${it.custom ? 'Use a database match' : 'Change'}</button></div>
@@ -33,8 +47,9 @@ export function itemHtml(it, i) {
       </div>
       ${portions.length ? `<select class="portion" aria-label="Set the weight from a portion"><option value="">${it.custom ? 'Servings…' : 'Portions…'}</option>${portions.map(p => `<option value="${p.g}">${esc(p.label)} · ${fmt(p.g, p.g < 10 ? 1 : 0)} g</option>`).join('')}</select>` : ''}
     </div>
-    ${it.ask ? `<div class="size-ask" role="group" aria-label="${esc(`How much ${it.label}?`)}"><span>How much?</span>${it.ask.map(o => `<button type="button" class="size-opt" data-size="${o.grams}" data-label="${esc(o.label)}" aria-pressed="${it.grams === o.grams}">${esc(o.label)}<small>${fmt(o.grams)} g</small></button>`).join('')}</div>` : ''}
-    <div class="item-meta"><label class="item-kcal"><input type="number" class="kcal-in" inputmode="numeric" min="0" step="1" value="${Math.round(n.kcal)}" aria-label="Calories for ${esc(it.label)}">kcal</label>${conf}${range}<span class="macros-line">${macroLine(n)}</span>${it.basis ? `<span>${esc(it.basis)}</span>` : ''}<span class="item-warns">${warningsHtml(it)}</span></div>
+    <div class="item-status">${statusHtml(it)}</div>
+    ${it.ask ? `<div class="size-ask" role="group" aria-label="${esc(`How much ${it.label}?`)}"><span>How much?</span>${it.ask.map(o => `<button type="button" class="size-opt" data-size="${o.grams}" data-label="${esc(o.label)}" aria-pressed="${it.grams === o.grams && amountState(it) !== 'est'}">${esc(o.label)}<small>${fmt(o.grams)} g</small></button>`).join('')}</div>` : ''}
+    <div class="item-meta"><span class="macros-line">${macroLine(n)}</span><span class="item-basis">${esc(basisText(it))}</span><span class="item-warns">${warningsHtml(it)}</span></div>
   </div>`;
 }
 
@@ -56,16 +71,16 @@ export function totalsHtml(result) {
   const eSum = energy.protein + energy.carb + energy.fat;
   const pct = k => (eSum ? Math.round((energy[k] / eSum) * 100) : 0);
   const g = v => (v > 0 && v < 1 ? '<1 g' : `${fmt(v)} g`);
-  const n = result.items.length;
+  const n = result.items.length, est = result.items.some(i => amountState(i) === 'est');
   const r = kcalRange(result.items);
   const r10 = v => Math.round(v / 10) * 10;
   const macros = [['protein', 'P', 'Protein'], ['carb', 'C', 'Carbohydrate'], ['fat', 'F', 'Fat']];
   return `<section class="totals" aria-label="Meal total">
     <div class="tot-head"><span>Meal total</span><span class="muted">${n} food${n === 1 ? '' : 's'} · ${fmt(grams)} g</span></div>
-    <div class="tot-kcal"><b>${fmt(t.kcal)}</b> kcal</div>
-    ${r && r[1] - r[0] >= t.kcal * 0.08 ? `<p class="tot-range">Likely between ${fmt(r10(r[0]))} and ${fmt(r10(r[1]))} kcal, from Claude’s portion estimates. Weigh or adjust the foods to narrow it.</p>` : ''}
+    <div class="tot-kcal"><b>${fmt(t.kcal)}</b> kcal${est ? ' <span class="amt amt-est">Estimate</span>' : ''}</div>
+    ${r && r[1] - r[0] >= t.kcal * 0.08 ? `<p class="tot-range">Likely between ${fmt(r10(r[0]))} and ${fmt(r10(r[1]))} kcal. Confirming or weighing foods narrows it.</p>` : ''}
     <div class="split" role="img" aria-label="Calories from protein ${pct('protein')}%, carbohydrate ${pct('carb')}%, fat ${pct('fat')}%">${macros.filter(([k]) => energy[k] > 0).map(([k]) => `<i style="flex-grow:${energy[k].toFixed(1)};background:var(--${k})"></i>`).join('')}</div>
-    <ul class="tot-macros">${macros.map(([k, key, label]) => `<li><span class="mkey" style="background:var(--${k})" aria-hidden="true">${key}</span><span>${label}</span><b>${g(t[k])}</b><span class="pct">${pct(k)}%</span></li>`).join('')}</ul>
+    <ul class="tot-macros">${macros.map(([k, key, label]) => `<li><span class="mkey" data-k="${key}" aria-hidden="true">${key}</span><span>${label}</span><b>${g(t[k])}</b><span class="pct">${pct(k)}%</span></li>`).join('')}</ul>
     <dl class="tot-more">
       <div><dt>Fiber</dt><dd>${g(t.fiber)}</dd></div>
       <div><dt>Sugars</dt><dd>${g(t.sugar)}</dd></div>

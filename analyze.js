@@ -3,15 +3,15 @@
 // Claude plan on claude.ai, or the API key saved on this device in the installed app.
 import { getFood, getPortions, sumNutrients } from './usda.js';
 import { finderList, openFinder, addPackaged } from './finder.js';
-import { itemNutrients, itemHtml, macroLine, totalsHtml, addonsHtml, warningsHtml } from './meal-view.js';
+import { itemNutrients, itemHtml, macroLine, totalsHtml, addonsHtml, warningsHtml, statusHtml, basisText } from './meal-view.js';
 import { promptContext, personalContext, accuracyPrefs, applyCalibration, recordCorrections, mergeEstimates } from './accuracy.js';
-import { analyzeMeal, canSearchWeb } from './platform.js';
+import { analyzeMeal, canSearchWeb, aiReady } from './platform.js';
 import { SETTINGS_CODES, errorText } from './analyze-errors.js';
 import { buildPrompt, buildLookupPrompt, buildRefinePrompt, searchTool, packagedTools, normalize, applyStated, statedCalories } from './food-ai.js';
 import { describeMeal, mergeRefined } from './refine.js';
 import { initQuickAdd } from './quick-add.js';
 import { initPhotos, getPhotos, clearPhotos, renderPhotos, photosHtml, wirePhotoControls } from './photos.js';
-import { fromLogged, toLogged, roundN } from './meal-edit.js';
+import { fromLogged, toLogged, roundN, amountState } from './meal-edit.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,12 +20,12 @@ const fmt = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFrac
 const clampG = g => Math.min(3000, Math.max(0, Math.round(g)));
 const stepFor = g => (g < 30 ? 5 : g < 200 ? 10 : 25);
 export const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
-const ICON_CAMERA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
 // A refine with new photos and nothing typed.
 const PHOTO_CORRECTION = 'I added photos of this meal. Use them to check each food and its amount, and change only what the photos show differently.';
 
-let opts, result = null, ctl = null, timer = null, t0 = 0, running = false, mealChoice = 'lunch';
+let shownPhotos = -1;
+let opts, result = null, ctl = null, timer = null, t0 = 0, running = false, describing = false, mealChoice = 'lunch';
 
 export function defaultMeal(d = new Date()) {
   const h = d.getHours() + d.getMinutes() / 60;
@@ -43,7 +43,8 @@ export function initAnalyzer(options) {
     },
   });
   $('meal-note').addEventListener('input', renderCapture);
-  $('describe-btn').addEventListener('click', () => { $('note-wrap').hidden = false; $('meal-note').focus({ preventScroll: true }); renderCapture(); });
+  $('describe-btn').addEventListener('click', () => { describing = true; renderCapture(); $('meal-note').focus({ preventScroll: true }); });
+  $('capture-back').addEventListener('click', () => { hideError(); resetIdle(); $('describe-btn').focus({ preventScroll: true }); });
   $('analyze-btn').addEventListener('click', analyze);
   $('stop-btn').addEventListener('click', () => ctl?.abort());
   $('manual-btn').addEventListener('click', startManual);
@@ -55,7 +56,7 @@ export function initAnalyzer(options) {
   $('capture').inert = false;
   renderCapture();
   return {
-    refresh() { renderBar(); quick.refresh(); const b = $('r-log'); if (b) b.textContent = logLabel(); },
+    refresh() { renderCapture(); quick.refresh(); const b = $('r-log'); if (b) b.textContent = logLabel(); },
     edit: editEntry,
   };
 }
@@ -66,13 +67,21 @@ export function initAnalyzer(options) {
 const photo = () => getPhotos()[0] || null;
 
 function renderCapture() {
-  renderPhotos();
-  const n = getPhotos().length;
-  if (n) $('note-wrap').hidden = false;
-  const hasNote = $('meal-note').value.trim().length > 0;
-  const btn = $('analyze-btn');
-  btn.disabled = !n && !hasNote;
-  btn.textContent = n > 1 ? `Analyze ${n} photos` : n || !hasNote ? 'Analyze photo' : 'Analyze description';
+  const n = getPhotos().length, composing = n > 0 || describing, note = $('meal-note'), first = composing && $('analyze-row').hidden;
+  if (n !== shownPhotos) { shownPhotos = n; renderPhotos(); }
+  $('ways').hidden = composing;
+  $('fav-strip').classList.toggle('off', composing);
+  $('note-wrap').hidden = $('analyze-row').hidden = !composing;
+  $('meal-note-l').innerHTML = n ? 'Details the photo can’t show <span class="opt">(optional)</span>' : 'What did you eat?';
+  note.placeholder = n ? 'Cooked in 1 tbsp olive oil, ate about half' : '2 eggs, 2 slices of sourdough with butter, a banana';
+  $('meal-note-hint').textContent = n ? 'A slight angle with a fork or hand in view helps judge size.' : 'Amounts make the estimate closer. You check every food before it’s logged.';
+  // Without a key, searching is the way in that works right now, so it leads instead.
+  $('ai-key-note').hidden = aiReady();
+  $('dropzone').classList.toggle('way-lead', aiReady());
+  $('manual-btn').classList.toggle('way-lead', !aiReady());
+  $('analyze-btn').disabled = !n && !note.value.trim();
+  $('analyze-btn').textContent = n > 1 ? `Estimate from ${n} photos` : n ? 'Estimate from photo' : 'Estimate calories';
+  if (first && n) $('analyze-row').scrollIntoView({ block: 'nearest' });
   renderBar();
 }
 
@@ -81,15 +90,12 @@ function renderCapture() {
 function renderBar() {
   const bar = $('actionbar');
   let html;
-  const hasNote = $('meal-note').value.trim().length > 0;
   if (running) {
     html = `<span class="ab-status"><span class="spinner" aria-hidden="true"></span><span>Analyzing <span id="ab-time" class="num muted">${$('progress-time').textContent}</span></span></span><button type="button" class="btn btn-plain btn-sm" data-ab="stop">Stop</button>`;
   } else if (result) {
     const kcal = sumNutrients(result.items.map(itemNutrients)).kcal;
     html = `<label class="visually-hidden" for="ab-meal">Meal</label><select id="ab-meal">${mealOptions()}</select>
-      <button type="button" class="btn btn-primary ab-main" data-ab="log" ${result.items.length ? '' : 'disabled'}>${result.editing ? 'Save' : `Add to ${esc(opts.dateLabel(true))}`} · ${fmt(kcal)} kcal</button>`;
-  } else if (photo() || hasNote) {
-    html = `<button type="button" class="btn btn-primary ab-main" data-ab="analyze">${ICON_CAMERA}${$('analyze-btn').textContent}</button>`;
+      <button type="button" class="btn btn-primary ab-main" data-ab="log" ${result.items.length ? '' : 'disabled'}>${result.editing ? 'Save' : opts.dateLabel(true) === 'today' ? 'Add' : `Add to ${esc(opts.dateLabel(true))},`} ${fmt(kcal)} kcal</button>`;
   } else {
     html = '';
   }
@@ -103,8 +109,7 @@ function renderBar() {
 async function onBarClick(e) {
   const b = e.target.closest('[data-ab]');
   if (!b) return;
-  if (b.dataset.ab === 'analyze') analyze();
-  else if (b.dataset.ab === 'stop') ctl?.abort();
+  if (b.dataset.ab === 'stop') ctl?.abort();
   else if (b.dataset.ab === 'log') await logResult(b);
 }
 
@@ -134,7 +139,7 @@ async function analyze() {
     const outs = await Promise.all(thorough ? [pass(1, addStep), pass(2, step => addStep(`Second look: ${step}`))] : [pass(1, addStep)]);
     let r = normalize(outs[0].reply);
     if (outs[1]) r = mergeEstimates(r, normalize(outs[1].reply));
-    r.items = applyCalibration(store, r.items);
+    r.items = applyCalibration(store, r.items).map(it => ({ ...it, est: true }));
     // Safety net: one calorie figure in the description and one food means that food has those calories.
     const fromNote = statedCalories(note);
     if (fromNote != null && r.items.length === 1 && r.items[0].custom?.origin !== 'stated') r.items[0] = applyStated(r.items[0], { kcal: fromNote });
@@ -172,6 +177,7 @@ async function refine(correction) {
     });
     const r = mergeRefined(result.items, out.reply, store, correction);
     if (!r.items.length) { showError('Claude’s refined estimate came back empty, so nothing was changed. Try saying it another way.'); return; }
+    r.items = r.items.map(it => (it.manual ? it : { ...it, est: true }));
     result = { ...result, ...r, title: result.title || r.title, usd: (result.usd || 0) + (out.usd || 0) || undefined, refined: (result.refined || 0) + 1 };
     renderResult();
     const after = sumNutrients(result.items.map(itemNutrients)).kcal;
@@ -229,7 +235,7 @@ function editEntry(date, entry) {
   hideError();
   clearPhotos();
   $('meal-note').value = '';
-  $('note-wrap').hidden = true;
+  describing = false;
   mealChoice = MEALS[entry.meal] ? entry.meal : defaultMeal();
   result = {
     title: entry.title || '', items: (entry.items || []).map(fromLogged), addons: [], notes: '', note: '',
@@ -250,6 +256,7 @@ function syncResultPhoto() {
 const resultPhotosHtml = () => photosHtml('r-photo-input', result.editing
   ? 'Add photos of this meal, then tap Refine to update the estimate.'
   : result.source === 'manual' ? 'A photo becomes this meal’s picture.' : 'Another angle or a photo after eating, then tap Refine.');
+const photosSlot = () => `<div id="r-photos" class="photo-preview">${resultPhotosHtml()}</div>`;
 function renderResultPhotos() { const el = $('r-photos'); if (el) el.innerHTML = resultPhotosHtml(); }
 
 // Back to the empty capture state after logging or discarding.
@@ -257,7 +264,7 @@ function resetIdle() {
   result = null;
   clearPhotos();
   $('meal-note').value = '';
-  $('note-wrap').hidden = true;
+  describing = false;
   renderCapture();
   renderResult();
 }
@@ -269,18 +276,20 @@ function renderResult(reveal = false) {
   if (!result) { el.innerHTML = ''; renderBar(); return; }
   el.innerHTML = `<div class="result-grid">
       <div class="result-main">
-        <div id="r-photos" class="photo-preview">${resultPhotosHtml()}</div>
+        ${getPhotos().length ? photosSlot() : ''}
         <input type="file" id="r-photo-input" data-photos accept="image/*" multiple class="visually-hidden">
         <div><label class="field-label" for="r-title">Meal name</label>
           <input type="text" id="r-title" class="title-input" value="${esc(result.title)}" maxlength="80" placeholder="Salmon, rice and greens"></div>
+        ${result.items.some(it => amountState(it) === 'est') && !result.editing ? '<p class="fine r-lead">Claude recognized these foods. Portions are estimates until you confirm or change them.</p>' : ''}
         <div class="items" id="r-items">${renderItems()}</div>
         <div id="r-addons">${addonsHtml(result)}</div>
-        <button type="button" class="btn btn-tinted btn-sm add-food" id="r-add">+ Add a food</button>
+        <button type="button" class="btn btn-tinted btn-sm add-food" id="r-add"><span class="af-add">Add a food</span><span class="af-close">Close search</span></button>
         <div id="r-add-finder"></div>
         ${result.source !== 'manual' || result.editing ? `<form class="refine" id="r-refine" novalidate>
-          <label class="field-label" for="r-fix">Something off? Tell Claude, or add photos and refine</label>
+          <label class="field-label" for="r-fix">Something off? Tell Claude what to fix</label>
           <div class="refine-row"><input type="text" id="r-fix" maxlength="300" autocomplete="off" placeholder="Brown rice, and less of it · no sauce" enterkeyhint="send"><button type="submit" class="btn btn-tinted btn-sm">Refine</button></div>
         </form>` : ''}
+        ${getPhotos().length ? '' : photosSlot()}
         ${result.notes || result.usd || result.refined || result.passes > 1 ? `<p class="ai-notes">${esc(result.notes)}${result.webUnavailable ? ' Web search is turned off for your Anthropic organization, so brand-name foods came from labels or the food databases.' : ''}${result.passes > 1 ? ' Two independent estimates were combined.' : ''}${result.refined ? ` Refined ${result.refined === 1 ? 'once' : `${result.refined} times`} from your corrections.` : ''}${result.usd ? ` Analysis cost about ${result.usd < 0.01 ? 'under 1¢' : `${Math.round(result.usd * 100)}¢`} on your Anthropic account.` : ''}</p>` : ''}
       </div>
       <div id="r-totals">${totalsHtml(result)}</div>
@@ -308,15 +317,16 @@ function refreshItems() {
   renderBar();
 }
 
-function refreshRow(row) {
+// Redraws one food's figures in place. `typing`: its weight is being typed, so that field is left alone.
+function refreshRow(row, typing = false) {
   const it = result.items[Number(row.dataset.i)], n = itemNutrients(it);
-  row.querySelector('.grams').value = it.grams;
+  if (!typing) row.querySelector('.grams').value = it.grams;
   const kIn = row.querySelector('.kcal-in');
   if (document.activeElement !== kIn) kIn.value = Math.round(n.kcal);
   row.querySelector('.macros-line').textContent = macroLine(n);
   row.querySelector('.item-warns').innerHTML = warningsHtml(it);
-  const range = row.querySelector('.item-range');
-  if (range) range.textContent = it.range ? `Likely ${fmt(it.grams * it.range[0])}–${fmt(it.grams * it.range[1])} g` : '';
+  row.querySelector('.item-status').innerHTML = statusHtml(it);
+  row.querySelector('.item-basis').textContent = basisText(it);
   $('r-totals').innerHTML = totalsHtml(result);
   renderBar();
 }
@@ -362,13 +372,7 @@ function wireResult() {
         it.grams = clampG(g);
         it.range = null;
         it.manual = true;
-        const n = itemNutrients(it);
-        row.querySelector('.kcal-in').value = Math.round(n.kcal);
-        row.querySelector('.macros-line').textContent = macroLine(n);
-        row.querySelector('.item-warns').innerHTML = warningsHtml(it);
-        row.querySelector('.item-range')?.remove();
-        $('r-totals').innerHTML = totalsHtml(result);
-        renderBar();
+        refreshRow(row, true);
       }
     } else if (t.classList.contains('finder-q')) {
       const list = t.closest('.finder').querySelector('.finder-list');
@@ -408,8 +412,17 @@ function wireResult() {
       const s = stepFor(d > 0 ? it.grams : it.grams - 1);
       it.grams = clampG(d > 0 ? Math.floor(it.grams / s) * s + s : Math.ceil(it.grams / s) * s - s);
       it.manual = true;
+      it.range = null;
       refreshRow(row);
-    } else if (t.classList.contains('remove-btn')) { result.items.splice(Number(row.dataset.i), 1); refreshItems(); }
+    } else if ('confirm' in t.dataset) {
+      Object.assign(result.items[row.dataset.i], { manual: true, range: null });
+      refreshRow(row);
+      row.querySelector('.grams').focus({ preventScroll: true });
+    } else if (t.classList.contains('remove-btn')) {
+      const r = result, i = Number(row.dataset.i), [gone] = r.items.splice(i, 1);
+      refreshItems();
+      opts.toast(`${gone.label || 'Food'} removed`, { label: 'Undo', run: () => { if (result === r) { r.items.splice(i, 0, gone); refreshItems(); } } });
+    }
     else if (t.classList.contains('change')) {
       const open = row.querySelector('.finder-slot');
       if (open) open.remove(); else { row.insertAdjacentHTML('beforeend', '<div class="finder-slot"></div>'); openFinder(row.lastElementChild, result.items[row.dataset.i].label); }
@@ -440,7 +453,7 @@ function wireResult() {
     } else if (t.dataset.addon != null) {
       // "Did you add…?" answered yes: the suggested food joins the meal.
       const [a] = result.addons.splice(Number(t.dataset.addon), 1);
-      if (a) result.items.push({ label: a.label, fdcId: a.fdcId, grams: a.grams, basis: a.question.replace(/\?$/, ': yes'), confidence: 'medium' });
+      if (a) result.items.push({ label: a.label, fdcId: a.fdcId, grams: a.grams, basis: a.question.replace(/\?$/, ': yes'), confidence: 'medium', est: true });
       refreshItems();
     } else if (t.id === 'r-discard') {
       resetIdle();
@@ -463,8 +476,8 @@ async function logResult(btn) {
   const reviewed = result.items.slice();
   btn.disabled = true;
   try {
-    await (ed ? opts.onReplace(ed.date, entry) : opts.onLog(entry));
-    opts.toast(`${ed ? 'Updated' : 'Logged'} ${MEALS[entry.meal].toLowerCase()}: ${fmt(totals.kcal)} kcal`);
+    const undo = await (ed ? opts.onReplace(ed.date, entry) : opts.onLog(entry));
+    opts.toast(`${ed ? 'Updated' : 'Logged'} ${MEALS[entry.meal].toLowerCase()}: ${fmt(totals.kcal)} kcal`, undo && { label: 'Undo', run: undo });
     // How the weights were corrected teaches future estimates (see accuracy.js).
     recordCorrections(opts.store(), reviewed);
     resetIdle();

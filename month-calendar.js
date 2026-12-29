@@ -1,4 +1,4 @@
-// Calendar tab: the whole log one month at a time. Each day shows the calories eaten and how far
+// Progress → Calendar: the whole log one month at a time. Each day shows the calories eaten and how far
 // they were above or below estimated maintenance, with marks for a lifting session and for cardio;
 // tapping a day lists everything logged that day: calories, protein, carbs and fat, the weigh-in
 // (with the trend weight and the change since the previous weigh-in), the workout's exercises and
@@ -61,7 +61,8 @@ function dayInfo(store, d, maint, plan, cardioBy, kg, weighBy) {
   const lift = s && s.exercises.some(x => x.sets.some(st => st.reps > 0)) ? s : null;
   const cardio = cardioBy.get(d) || [];
   return {
-    d, meals, ...t, diff: meals && maint ? t.kcal - maint : null, weigh: weighBy.get(d) || null,
+    // Today is still being eaten, so it isn't compared with a whole day's maintenance.
+    d, meals, ...t, diff: meals && maint && d < ctx.today() ? t.kcal - maint : null, weigh: weighBy.get(d) || null,
     lift, liftName: lift ? sessionDay(plan, lift)?.name || 'Workout' : null,
     cardio, cardioMin: cardio.reduce((a, e) => a + e.min, 0), cardioKcal: cardio.reduce((a, e) => a + (netKcal(e, kg) || 0), 0),
   };
@@ -97,7 +98,7 @@ export function render() {
       x.weigh ? `weighed in at ${wt(x.weigh.kg)}` : '', x.lift ? `lifted: ${x.liftName}` : '', x.cardio.length ? `cardio ${x.cardioMin} min` : ''].filter(Boolean).join(', ');
     cells.push(`<button type="button" class="mc-cell${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-date="${d}"${future ? ' disabled' : ''} aria-pressed="${d === sel}" aria-label="${esc(label)}">
       <b>${dt.getDate()}</b>
-      ${x.meals ? `<span class="mc-kcal">${fmt(x.kcal)}</span>${x.diff != null ? `<span class="mc-diff">${signed(Math.round(x.diff / 10) * 10)}</span>` : ''}` : ''}
+      ${x.meals ? `<span class="mc-kcal">${fmt(x.kcal)}</span>${x.diff != null ? `<span class="mc-diff">${signed(Math.round(x.diff / 10) * 10).replace(/[,.\s]/g, '')}</span>` : ''}` : ''}
       ${x.weigh || x.lift || x.cardio.length ? `<span class="mc-dots">${x.weigh ? '<i class="mc-dot weigh"></i>' : ''}${x.lift ? '<i class="mc-dot lift"></i>' : ''}${x.cardio.length ? '<i class="mc-dot cardio"></i>' : ''}</span>` : ''}
     </button>`);
   }
@@ -108,14 +109,14 @@ export function render() {
 }
 
 function monthHtml(days, m) {
-  const fed = days.filter(x => x.meals);
+  const fed = days.filter(x => x.meals && x.d < ctx.today());
   const avg = k => fed.reduce((a, x) => a + x[k], 0) / fed.length;
   const lifts = days.filter(x => x.lift).length, cardio = days.reduce((a, x) => a + x.cardio.length, 0);
   const min = days.reduce((a, x) => a + x.cardioMin, 0);
   const food = fed.length
-    ? `<p><b>${fmt(avg('kcal'))} kcal</b> a day on average over ${fed.length} logged day${fed.length === 1 ? '' : 's'}${m ? `, ${signed(Math.round((avg('kcal') - m) / 10) * 10)} vs maintenance` : ''}.</p>
+    ? `<p><b>${fmt(avg('kcal'))} kcal</b> a day on average over ${fed.length} finished day${fed.length === 1 ? '' : 's'}${m ? `, ${signed(Math.round((avg('kcal') - m) / 10) * 10)} vs maintenance` : ''}.</p>
       <p class="mc-macros">Protein ${fmt(avg('protein'))} g · Carbs ${fmt(avg('carb'))} g · Fat ${fmt(avg('fat'))} g a day</p>`
-    : '<p class="muted">No food logged this month.</p>';
+    : '<p class="muted">No finished days with food this month.</p>';
   return `<h3>This month</h3>${food}<p>${lifts} lifting session${lifts === 1 ? '' : 's'} · ${cardio} cardio session${cardio === 1 ? '' : 's'}${min ? `, ${fmt(min)} min` : ''}</p>`;
 }
 
@@ -134,7 +135,7 @@ function dayHtml(x, m) {
   const title = dateOf(x.d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const e = x.protein * 4 + x.carb * 4 + x.fat * 9, pct = v => (e ? ` (${Math.round(v / e * 100)}%)` : '');
   const food = x.meals
-    ? `<p><b>${fmt(x.kcal)} kcal</b> in ${x.meals} meal${x.meals === 1 ? '' : 's'}${x.diff != null ? `, <b>${fmt(Math.abs(x.diff))}</b> ${x.diff >= 0 ? 'above' : 'below'} estimated maintenance (${fmt(m)})` : ''}.</p>
+    ? `<p><b>${fmt(x.kcal)} kcal</b> in ${x.meals} meal${x.meals === 1 ? '' : 's'}${x.d === ctx.today() ? ' so far' : ''}${x.diff != null ? `, <b>${fmt(Math.abs(x.diff))}</b> ${x.diff >= 0 ? 'above' : 'below'} estimated maintenance (${fmt(m)})` : ''}.</p>
       <div class="mc-mac"><span><i style="background:var(--protein)"></i>Protein <b>${fmt(x.protein)} g</b>${pct(x.protein * 4)}</span><span><i style="background:var(--carb)"></i>Carbs <b>${fmt(x.carb)} g</b>${pct(x.carb * 4)}</span><span><i style="background:var(--fat)"></i>Fat <b>${fmt(x.fat)} g</b>${pct(x.fat * 9)}</span></div>`
     : '<p class="muted">No food logged.</p>';
   const lift = x.lift
@@ -142,8 +143,8 @@ function dayHtml(x, m) {
         // On an assisted lift the weight is help, so the best set has the least of it.
         const helped = isAssisted(ex.name), sets = ex.sets.filter(s => s.reps > 0);
         const top = sets.reduce((a, s) => ((helped ? s.kg < a.kg : s.kg > a.kg) || (s.kg === a.kg && s.reps > a.reps) ? s : a), sets[0]);
-        return `<li><span>${esc(ex.name)}</span><span class="muted">${sets.length} set${sets.length === 1 ? '' : 's'} · ${top.kg > 0 ? `${helped ? 'least assistance' : 'top'} ${w(top.kg)} × ${top.reps}` : `best ${top.reps} reps`}</span></li>`;
-      }).join('')}</ul>`
+        return `<li><span>${esc(ex.name)}${ex.note ? `<small class="mc-note">${esc(ex.note)}</small>` : ''}</span><span class="muted">${sets.length} set${sets.length === 1 ? '' : 's'} · ${top.kg > 0 ? `${helped ? 'least assistance' : 'top'} ${w(top.kg)} × ${top.reps}` : `best ${top.reps} reps`}</span></li>`;
+      }).join('')}</ul>${x.lift.note ? `<p class="mc-macros">${esc(x.lift.note)}</p>` : ''}`
     : '<p class="muted">No lifting.</p>';
   const cardio = x.cardio.length
     ? `<ul class="mc-list">${x.cardio.map(c => {
@@ -157,5 +158,5 @@ function dayHtml(x, m) {
     <section class="mc-sec"><h3>Weigh-in</h3>${weighHtml(x.weigh)}</section>
     <section class="mc-sec"><h3>Lifting</h3>${lift}</section>
     <section class="mc-sec"><h3>Cardio</h3>${cardio}</section>
-    <div class="mc-open"><button type="button" class="btn btn-tinted btn-sm" data-open="calories">Open in Calories</button><button type="button" class="btn btn-tinted btn-sm" data-open="lifting">Open in Lifting</button></div>`;
+    <div class="mc-open"><button type="button" class="btn btn-tinted btn-sm" data-open="calories">Open food</button><button type="button" class="btn btn-tinted btn-sm" data-open="lifting">Open workout</button></div>`;
 }

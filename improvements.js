@@ -5,7 +5,7 @@
 // recent workout, and compares total volume with the previous session of the same split day.
 // On assisted lifts the weight is help, so less of it is the improvement (or more reps with the same
 // help); they have no estimated 1RM, and help isn't counted as volume.
-import { e1rm } from './lifting.js';
+import { e1rm } from './workout.js';
 import { normalizePlan, sessionDay } from './split.js';
 import { isAssisted } from './progression.js';
 
@@ -114,39 +114,49 @@ export function history(list, key, date) {
 }
 
 export const sessionVolume = s => s.exercises.filter(x => !isAssisted(x.name)).reduce((a, x) => a + x.sets.reduce((b, st) => b + (st.reps > 0 ? st.kg * st.reps : 0), 0), 0);
-const hasSets = s => s.exercises.some(x => x.sets.some(st => st.reps > 0));
+export const hasSets = s => s.exercises.some(x => x.sets.some(st => st.reps > 0));
 
-export function render() {
-  const card = $('lift-wins');
-  if (!ctx || !card) return;
-  const list = ctx.sessions().filter(hasSets);
-  const today = ctx.today(), cur = list.filter(s => s.date <= today).at(-1);
-  if (!cur || !list.some(s => s.date < cur.date)) { card.hidden = true; return; }
-  const plan = normalizePlan(ctx.store()?.plan), day = sessionDay(plan, cur);
+// One session against the last time each of its exercises was done: `rows` (improved or new) and
+// `level` (names of the rest), with how many of the `counted` exercises improved.
+export function compare(list, cur, wfmt) {
   const rows = [], level = [];
   for (const x of cur.exercises) {
     const { prev, record } = history(list, keyOf(x.name), cur.date);
     const st = stats(withHints(x.sets, prev?.st.sets), isAssisted(x.name));
     if (!st) continue;
     if (!prev) { rows.push({ name: x.name, win: { kind: 'new', badge: 'New', short: 'First time logged', delta: '', detail: '' } }); continue; }
-    const ws = wins(st, prev.st, record, ctx.wfmt);
+    const ws = wins(st, prev.st, record, wfmt);
     if (ws.length) rows.push({ name: x.name, win: ws[0], more: ws.slice(1), since: prev.date }); else level.push(x.name);
   }
-  // Total volume against the previous session of the same split day (or the previous workout).
-  const earlier = list.filter(s => s.date < cur.date);
+  const improved = rows.filter(r => r.win.kind !== 'new').length;
+  return { rows, level, improved, counted: improved + level.length };
+}
+
+// A rise in total weight lifted against the last session of the same split day (or the last workout),
+// else ''. Only a rise is mentioned: mid-workout the total is naturally lower than a finished one's.
+export function volumeText(list, cur, plan) {
+  const day = sessionDay(plan, cur), earlier = list.filter(s => s.date < cur.date);
   const same = day ? earlier.filter(s => sessionDay(plan, s)?.id === day.id).at(-1) : null;
   const base = same || earlier.at(-1), v0 = base ? sessionVolume(base) : 0, v1 = sessionVolume(cur);
-  const improved = rows.filter(r => r.win.kind !== 'new').length, counted = improved + level.length;
-  const parts = [];
-  if (counted) parts.push(`${improved} of ${counted} exercise${counted === 1 ? '' : 's'} improved`);
-  // Only a rise is shown (any rise): mid-workout the total is naturally lower than a finished session's.
-  if (v0 > 0 && v1 > v0 + 0.01) parts.push(`total volume ${up(v1, v0)} vs ${same ? `your last ${esc(day.name)} day` : 'your last workout'} (${esc(dateShort(base.date))})`);
+  return v0 > 0 && v1 > v0 + 0.01 ? `Total weight lifted ${up(v1, v0)} vs ${same ? `your last ${day.name}` : 'your last workout'} (${dateShort(base.date)})` : '';
+}
+
+export function render() {
+  const card = $('lift-wins');
+  if (!ctx || !card) return;
+  const list = ctx.sessions().filter(hasSets);
+  const today = ctx.today(), cur = list.filter(s => s.date <= today).at(-1);
+  // The finished workout's own summary already says what went up.
+  if (!cur || !list.some(s => s.date < cur.date) || ctx.summaryShown(cur.date)) { card.hidden = true; return; }
+  const plan = normalizePlan(ctx.store()?.plan), day = sessionDay(plan, cur);
+  const { rows, level, improved } = compare(list, cur, ctx.wfmt);
+  const parts = [improved ? `Up on ${improved} exercise${improved === 1 ? '' : 's'}` : '', volumeText(list, cur, plan)].filter(Boolean);
   card.hidden = false;
-  $('lift-wins-when').textContent = cur.date === today ? `Today${day ? ` · ${day.name}` : ''}` : `${dateShort(cur.date)}${day ? ` · ${day.name}` : ''}`;
-  $('lift-wins-body').innerHTML = `${parts.length ? `<p class="wins-sum">${parts.join(' · ')}</p>` : ''}
+  $('lift-wins-when').textContent = `${cur.date === today ? 'Today' : dateShort(cur.date)}${day ? ` · ${day.name}` : ''}`;
+  $('lift-wins-body').innerHTML = `${parts.length ? `<p class="wins-sum">${esc(parts.join('. '))}</p>` : ''}
     ${rows.length ? `<ul class="wins">${rows.map(r => `<li class="win win-${r.win.kind}">
-      <span class="win-main"><span class="win-top"><span class="win-badge">${esc(r.win.badge)}</span><b>${esc(r.name)}</b></span><span>${esc(r.win.detail || r.win.short)}${r.more?.length ? ` · ${esc(r.more.map(m => m.short).join(' · '))}` : ''}</span></span>
+      <span class="win-main"><span class="win-top"><b>${esc(r.name)}</b><span class="win-badge">${esc(r.win.badge)}</span></span><span>${esc(r.win.detail || r.win.short)}${r.more?.length ? ` · ${esc(r.more.map(m => m.short).join(' · '))}` : ''}</span></span>
       ${r.win.delta ? `<span class="win-delta">${esc(r.win.delta)}</span>` : ''}
-    </li>`).join('')}</ul>` : `<p class="fine">${cur.date === today ? 'Log sets and your wins against last time show here as you go.' : 'No changes from the time before.'}</p>`}
+    </li>`).join('')}</ul>` : ''}
     ${level.length ? `<p class="fine">Level with or below last time: ${esc(level.join(', '))}.</p>` : ''}`;
 }

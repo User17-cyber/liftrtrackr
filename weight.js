@@ -5,6 +5,7 @@
 // Obes 2008: about 6,000–6,500 kcal/kg for lean people, nearer 7,700 with more body fat).
 import { LB_PER_KG, weightChangeEnergy } from './metabolism.js';
 import { timeChart, dayAtPointer, hoverAt, nearest, dayNum, DAY } from './charts.js';
+import { skeleton } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,7 +18,7 @@ const dateOf = s => { const [y, m, d] = s.split('-').map(Number); return new Dat
 const dateShort = s => dateOf(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const dateLong = s => dateOf(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(dateOf(s).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 
-let ctx, range = 91, showAll = false, confirmDel = null, view = null, viewPts = [];
+let ctx, range = 91, showAll = false, view = null, viewPts = [];
 
 /* ---------- math ---------- */
 
@@ -108,7 +109,7 @@ export function initWeight(c) {
   $('wt-goal-clear').addEventListener('click', () => saveGoal(null));
   $('wt-ranges').addEventListener('click', e => {
     const b = e.target.closest('[data-range]');
-    if (b) { range = Number(b.dataset.range); renderRanges(); renderChart(); renderStats(withTrend(data().entries), data().goalKg); }
+    if (b) { range = Number(b.dataset.range); renderRanges(); renderChart(); renderStats(withTrend(data().entries), data().goalKg); $('wt-ranges').querySelector('[aria-pressed="true"]')?.focus(); }
   });
   $('wt-list').addEventListener('click', onListClick);
   const chart = $('wt-chart');
@@ -119,7 +120,7 @@ export function initWeight(c) {
   let lastW = 0;
   new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== lastW) { lastW = w; renderChart(); } }).observe(chart);
   const measured = () => measuredMaintenance(withTrend(data().entries), ctx.intakeFor, ctx.bodyFat?.()?.pct ?? null);
-  return { render, measured };
+  return { render, measured, save: saveWeighIn };
 }
 
 export function render() {
@@ -140,6 +141,7 @@ export function render() {
 
 function renderHero(series) {
   const el = $('wt-hero');
+  if (!ctx.store()) { el.innerHTML = skeleton(); return; }
   if (!series.length) {
     el.innerHTML = '<div class="empty"><strong>No weigh-ins yet.</strong>Weigh in at the same time of day for the cleanest trend.</div>';
     return;
@@ -175,7 +177,7 @@ function goalText(trend, goal, rate) {
 
 function renderStats(series, goalKg) {
   const el = $('wt-stats');
-  if (!ctx.store()) { el.innerHTML = '<p class="fine">Opening your weight log…</p>'; return; }
+  if (!ctx.store()) { el.innerHTML = skeleton(); return; }
   if (series.length < 2) { el.innerHTML = '<p class="empty">Your rate of change and measured maintenance appear after a few weigh-ins.</p>'; return; }
   const last = series.at(-1), rate = weeklyRate(series), m = measuredMaintenance(series, ctx.intakeFor, ctx.bodyFat?.()?.pct ?? null);
   const from = series.find(p => p.day >= (range ? last.day - range : series[0].day));
@@ -199,8 +201,8 @@ function renderChart() {
   const start = range ? end - range : Math.min(series[0]?.day ?? end - 30, end - 14);
   viewPts = series.filter(p => p.day >= start);
   view = timeChart(el, {
-    start, end, height: 200, minSpread: unit() === 'lb' ? 4 : 2, label: 'Bodyweight over time',
-    empty: series.length ? 'No weigh-ins in this range. Choose a longer one.' : 'Your bodyweight chart appears after your first weigh-in.',
+    start, end, height: 200, unit: unit(), minSpread: unit() === 'lb' ? 4 : 2, label: 'Body weight over time',
+    empty: series.length ? 'No weigh-ins in this range. Choose a longer one.' : 'Your weight chart appears after your first weigh-in.',
     ref: goalKg ? { v: toU(goalKg), label: `goal ${fmt(toU(goalKg), 1)}` } : null,
     series: [
       { type: 'dots', pts: viewPts.map(p => ({ day: p.day, v: toU(p.kg) })) },
@@ -225,9 +227,6 @@ function renderList(series) {
   const shown = showAll ? rows : rows.slice(0, 7);
   el.innerHTML = `<ul class="wt-list">${shown.map((p, i) => {
     const prev = rows[i + 1];
-    if (confirmDel === p.d) {
-      return `<li class="confirming" data-d="${p.d}"><span>Delete ${esc(dateShort(p.d))}?</span><span class="wl-confirm"><button type="button" class="link-btn danger" data-act="del-yes">Delete</button><button type="button" class="link-btn" data-act="del-no">Keep</button></span></li>`;
-    }
     return `<li data-d="${p.d}"><span>${esc(dateLong(p.d))}</span><span class="wl-kg">${esc(wfmt(p.kg))}</span><span class="wl-delta">${prev ? esc(dfmt(p.kg - prev.kg)) : ''}</span><button type="button" class="remove-btn" data-act="del" aria-label="Delete the weigh-in from ${esc(dateLong(p.d))}">${ICON_X}</button></li>`;
   }).join('')}</ul>${rows.length > 7 ? `<button type="button" class="link-btn" style="margin-top:12px" data-act="all">${showAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`;
 }
@@ -237,44 +236,50 @@ async function onListClick(e) {
   if (!b) return;
   const d = b.closest('li')?.dataset.d, act = b.dataset.act;
   if (act === 'all') showAll = !showAll;
-  if (act === 'del') confirmDel = d;
-  if (act === 'del-no') confirmDel = null;
-  if (act === 'del-yes') {
-    confirmDel = null;
-    const cur = data();
+  if (act === 'del') {
+    const cur = data(), gone = cur.entries.find(x => x.d === d);
     try {
       await ctx.store().saveWeights({ ...cur, entries: cur.entries.filter(x => x.d !== d) });
       const synced = await ctx.onWeighIn();
-      ctx.toast(synced ? `Weigh-in deleted. Maintenance now uses ${dateShort(synced.d)}’s, ${wfmt(synced.kg)}.` : 'Weigh-in deleted');
+      ctx.toast(synced ? `Weigh-in deleted. Maintenance now uses ${dateShort(synced.d)}’s, ${wfmt(synced.kg)}.` : 'Weigh-in deleted', gone && { label: 'Undo', run: () => putBack(gone) });
     }
     catch (er) { ctx.toast(ctx.saveError(er)); }
   }
   renderList(withTrend(data().entries));
-  if (act === 'del') $('wt-list').querySelector('[data-act="del-no"]')?.focus();
+}
+
+const withEntry = (cur, e) => ({ ...cur, entries: cur.entries.filter(x => x.d !== e.d).concat(e).sort((a, b) => a.d.localeCompare(b.d)) });
+async function putBack(e) {
+  try { await ctx.store().saveWeights(withEntry(data(), e)); await ctx.onWeighIn(); } catch (er) { ctx.toast(ctx.saveError(er)); }
 }
 
 /* ---------- saving ---------- */
 
 function formError(id, msg) { $(id).textContent = msg; $(id).hidden = !msg; }
 
+// Saves a weigh-in for a day (replacing one already there). Resolves to a message when the weight is
+// out of range, '' when it saved, null when saving failed (and says so itself).
+async function saveWeighIn(d, kg) {
+  if (!ctx.store()) { ctx.toast(ctx.saveError({ code: 'not_ready' })); return null; }
+  if (!(kg >= 25 && kg <= 350)) return unit() === 'lb' ? 'Enter a weight between 55 and 770 lb.' : 'Enter a weight between 25 and 350 kg.';
+  try {
+    await ctx.store().saveWeights(withEntry(data(), { d, kg: Math.round(kg * 100) / 100 }));
+    const synced = await ctx.onWeighIn();
+    ctx.toast(synced ? `Saved. Maintenance now uses this weigh-in, ${wfmt(synced.kg)}.` : `Weigh-in saved: ${wfmt(kg)}`);
+    return '';
+  } catch (er) { ctx.toast(ctx.saveError(er)); return null; }
+}
+
 async function onSave(e) {
   e.preventDefault();
   formError('wt-error', '');
-  if (!ctx.store()) return ctx.toast(ctx.saveError({ code: 'not_ready' }));
-  const d = $('wt-date').value, kg = fromU(Number($('wt-value').value));
+  const d = $('wt-date').value;
   if (!ISO_RE.test(d) || d > ctx.today()) return formError('wt-error', 'Choose a date up to today.');
-  if (!(kg >= 25 && kg <= 350)) return formError('wt-error', unit() === 'lb' ? 'Enter a weight between 55 and 770 lb.' : 'Enter a weight between 25 and 350 kg.');
-  const cur = data();
-  const entries = cur.entries.filter(x => x.d !== d).concat({ d, kg: Math.round(kg * 100) / 100 }).sort((a, b) => a.d.localeCompare(b.d));
   $('wt-save').disabled = true;
-  try {
-    await ctx.store().saveWeights({ ...cur, entries });
-    $('wt-value').value = '';
-    $('wt-value').blur();
-    const synced = await ctx.onWeighIn();
-    ctx.toast(synced ? `Saved. Maintenance now uses this weigh-in, ${wfmt(synced.kg)}.` : 'Weigh-in saved');
-  } catch (er) { ctx.toast(ctx.saveError(er)); }
+  const bad = await saveWeighIn(d, fromU(Number($('wt-value').value)));
   $('wt-save').disabled = false;
+  if (bad) { formError('wt-error', bad); $('wt-value').focus(); }
+  if (bad === '') { $('wt-value').value = ''; $('wt-value').blur(); }
 }
 
 async function onGoal(e) {

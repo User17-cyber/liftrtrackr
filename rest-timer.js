@@ -33,6 +33,8 @@ export function startRest() {
   draw();
 }
 
+export function stopRest() { if (end) stop(); }
+
 function stop() {
   end = 0;
   clearInterval(tick);
@@ -53,7 +55,7 @@ function draw() {
     el.innerHTML = `<span class="rest-label">Rest</span><b class="rest-left num" role="timer"></b>
       <button type="button" class="btn btn-plain btn-sm" data-rest="-15" aria-label="15 seconds less">−15s</button>
       <button type="button" class="btn btn-plain btn-sm" data-rest="15" aria-label="15 seconds more">+15s</button>
-      <button type="button" class="btn btn-tinted btn-sm" data-rest="stop">Done</button>`;
+      <button type="button" class="btn btn-tinted btn-sm" data-rest="stop">Skip</button>`;
   }
   el.querySelector('.rest-left').textContent = mmss(left);
 }

@@ -8,6 +8,8 @@ import { brandedTool } from './branded.js';
 export const kind = 'device';
 export { openStore } from './store.js';
 export const canSearchWeb = () => getWebLookup();
+// Whether photo and description estimates can run now, or need a key first.
+export const aiReady = () => !!getApiKey();
 
 // buildPrompt({tools, web, submit, branded}) returns the instruction text for these capabilities.
 // imageBlobs are the meal photos in order (the prompt says what each shows).

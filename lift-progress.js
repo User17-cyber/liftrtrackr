@@ -1,17 +1,17 @@
-// Lifting → Progress: one exercise's records and charts of its top set's weight and reps per session,
-// beside the bodyweight trend. On an assisted lift the weight is help, so the top set is the one with
+// Progress → Strength: one exercise's records and charts of its top set's weight and reps per session,
+// over the range chosen for all of Trends (trends.js). On an assisted lift the weight is help, so the top set is the one with
 // the least help, a record is a new low, and there is no estimated 1RM.
 import { timeChart, dayAtPointer, hoverAt, nearest, dayNum } from './charts.js';
 import { bodyweightSeries } from './weight.js';
 import { e1rm } from './lifting.js';
 import { isAssisted } from './progression.js';
+import { skeleton } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const keyOf = name => String(name || '').trim().toLowerCase();
 const dateOf = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const dateShort = s => dateOf(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(dateOf(s).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
-const RANGES = [['3M', 91], ['6M', 182], ['1Y', 365], ['All', 0]];
 
 // `c` adds to the app context: sessions(), unit(), toU(kg) and wfmt(kg) from lifting.js.
 let ctx, pick = null, range = 91, charts = null;
@@ -19,10 +19,6 @@ let ctx, pick = null, range = 91, charts = null;
 export function initProgress(c) {
   ctx = c;
   $('lift-progress').addEventListener('change', e => { if (e.target.id === 'lift-pick') { pick = e.target.value; render(); } });
-  $('lift-ranges').addEventListener('click', e => {
-    const b = e.target.closest('[data-range]');
-    if (b) { range = Number(b.dataset.range); render(); }
-  });
   const wrap = $('lift-charts');
   const onPointer = e => {
     const el = e.target.closest('.chart');
@@ -58,7 +54,8 @@ function seriesFor(key) {
   return out;
 }
 
-export function render() {
+export function render(days = range) {
+  range = days;
   const { wfmt } = ctx;
   const counts = new Map();
   for (const s of ctx.sessions()) for (const x of s.exercises) if (x.sets.length) {
@@ -67,8 +64,9 @@ export function render() {
   }
   const list = [...counts.entries()].sort((a, b) => b[1].last.localeCompare(a[1].last));
   const box = $('lift-progress');
+  if (!ctx.store()) { box.innerHTML = skeleton(); return; }
   if (!list.length) {
-    box.innerHTML = '<p class="empty">Charts of your weight, reps and bodyweight for each exercise appear here once you log sets.</p>';
+    box.innerHTML = '<p class="empty">Log sets on the Workout tab and each exercise’s weight and reps are charted here.</p>';
     $('lift-tools').hidden = true; charts = null;
     return;
   }
@@ -81,54 +79,66 @@ export function render() {
   const bestP = s.reduce((a, p) => (p.best != null && (!a || p.best > a.best) ? p : a), null);
   if (bestP) {
     const bwAt = nearest(bw, bestP.day);
-    rows.push(['Best estimated 1RM', wfmt(bestP.best), `${wfmt(bestP.bestSet.kg)} × ${bestP.bestSet.reps}, ${dateShort(bestP.date)}${bwAt ? ` · ${(bestP.best / bwAt.trend).toFixed(2)}× bodyweight` : ''}`]);
+    rows.push(['Best est. 1RM', roughly(bestP.best), `${wfmt(bestP.bestSet.kg)} × ${bestP.bestSet.reps}, ${dateShort(bestP.date)}${bwAt ? ` · ${(bestP.best / bwAt.trend).toFixed(1)}× body weight` : ''}`]);
   }
   const heavy = s.reduce((a, p) => ((assisted ? p.top.kg < a.top.kg : p.top.kg > a.top.kg) ? p : a), s[0]);
   const reps = s.reduce((a, p) => (p.maxReps > a.maxReps ? p : a), s[0]);
   if (weighted) rows.push([assisted ? 'Least assistance' : 'Heaviest set', `${wfmt(heavy.top.kg)} × ${heavy.top.reps}`, dateShort(heavy.date)]);
   else rows.push(['Most reps in a set', `${reps.maxReps} reps`, dateShort(reps.date)]);
   rows.push(['Sessions', String(s.length), `last ${dateShort(s[s.length - 1].date)}`]);
-  box.innerHTML = `<div class="field" style="margin-bottom:10px"><label for="lift-pick" class="visually-hidden">Exercise</label><select id="lift-pick">${list.map(([k, c]) => `<option value="${esc(k)}" ${k === pick ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-    <dl class="stats">${rows.map(([k, v, sub]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}${sub ? `<small>${esc(sub)}</small>` : ''}</dd></div>`).join('')}</dl>`;
-  $('lift-ranges').innerHTML = RANGES.map(([l, d]) => `<button type="button" data-range="${d}" aria-pressed="${d === range}">${l}</button>`).join('');
+  const [lead, sub] = changeText(s, weighted, assisted), refocus = document.activeElement?.id === 'lift-pick';
+  box.innerHTML = `<div class="field lift-pick"><label for="lift-pick" class="visually-hidden">Exercise</label><select id="lift-pick">${list.map(([k, c]) => `<option value="${esc(k)}" ${k === pick ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="tr-sum"><p><b>${esc(lead)}</b></p>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div>`;
+  if (refocus) $('lift-pick').focus({ preventScroll: true });
+  $('lift-best').innerHTML = `<h3>All-time bests</h3><dl class="stats">${rows.map(([k, v, small]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}${small ? `<small>${esc(small)}</small>` : ''}</dd></div>`).join('')}</dl>`;
   $('lift-charts').innerHTML = `${weighted ? `<div class="chart-label">${assisted ? 'Assistance<span>least each session, less is stronger</span>' : 'Weight<span>heaviest set each session</span>'}</div><div class="chart" id="lc-w"></div>` : ''}
-    <div class="chart-label">Reps<span>${weighted ? 'reps in that set' : 'most reps in a set'}</span></div><div class="chart" id="lc-r"></div>
-    <div class="chart-label">Bodyweight<span>trend from your weigh-ins</span></div><div class="chart" id="lc-bw"></div>`;
+    <div class="chart-label">Reps<span>${weighted ? 'reps in that set' : 'most reps in a set'}</span></div><div class="chart" id="lc-r"></div>`;
   charts = { weighted, assisted, series: s, bw, views: {}, sessions: [] };
   drawCharts();
+}
+
+const rangeStart = (s, end) => (range ? end - range : Math.min(s[0].day, end - 14));
+
+// The change in the top set over the range, from the first session in it to the last: [lead, detail].
+function changeText(s, weighted, assisted) {
+  const list = s.filter(p => p.day >= rangeStart(s, dayNum(ctx.today()))), a = list[0], b = list.at(-1);
+  const set = p => (weighted ? `${ctx.wfmt(p.top.kg)}${assisted ? ' help' : ''} × ${p.top.reps}` : `${p.maxReps} reps`);
+  if (!a) return ['No sessions in this range', ''];
+  if (list.length < 3) return [`Last top set: ${set(b)}`, `${list.length} session${list.length === 1 ? '' : 's'} in this range. A trend needs at least 3.`];
+  const kg = Math.round(ctx.toU(b.top.kg - a.top.kg) * 10) / 10, n = weighted ? b.top.reps - a.top.reps : b.maxReps - a.maxReps;
+  const lead = weighted && kg ? `Top set ${kg > 0 ? 'up' : 'down'} ${Math.abs(kg)} ${ctx.unit()}${assisted ? ' of help' : ''}` : n ? `Top set ${n > 0 ? 'up' : 'down'} ${Math.abs(n)} rep${Math.abs(n) === 1 ? '' : 's'}` : 'Top set about the same';
+  return [lead, `${set(a)} on ${dateShort(a.date)}, ${set(b)} on ${dateShort(b.date)}, over ${list.length} sessions.`];
 }
 
 function drawCharts() {
   if (!charts || $('lift-tools').hidden || $('lift-charts').closest('[hidden]')) return;
   const { toU, unit } = ctx, s = charts.series, end = Math.max(dayNum(ctx.today()), s.at(-1)?.day ?? 0);
-  const start = range ? end - range : Math.min(s[0].day, charts.bw[0]?.day ?? s[0].day, end - 14);
+  const start = rangeStart(s, end);
   // A record is a new heaviest top set, or on an assisted lift a new least help.
   let record = charts.assisted ? Infinity : 0;
   const pts = s.map(p => { const hl = charts.assisted ? p.top.kg < record : p.top.kg > record; if (hl) record = p.top.kg; return { ...p, hl }; });
   charts.sessions = pts.filter(p => p.day >= start);
   const v = charts.views;
   if (charts.weighted) {
-    v['lc-w'] = timeChart($('lc-w'), { start, end, height: 150, minSpread: unit() === 'lb' ? 20 : 10, label: charts.assisted ? 'Least assistance per session' : 'Top-set weight per session',
+    v['lc-w'] = timeChart($('lc-w'), { start, end, height: 150, unit: unit(), minSpread: unit() === 'lb' ? 20 : 10, label: charts.assisted ? 'Least assistance per session' : 'Top-set weight per session',
       empty: 'No sessions in this range.', series: [{ type: 'line', markers: true, pts: charts.sessions.filter(p => charts.assisted || p.top.kg > 0).map(p => ({ day: p.day, v: toU(p.top.kg), hl: p.hl })) }] });
   }
-  v['lc-r'] = timeChart($('lc-r'), { start, end, height: 120, zero: true, minSpread: 4, decimals: 0, label: 'Reps per session',
+  v['lc-r'] = timeChart($('lc-r'), { start, end, height: 120, unit: 'reps', zero: true, minSpread: 4, decimals: 0, label: 'Reps per session',
     empty: 'No sessions in this range.', series: [{ type: 'bars', pts: charts.sessions.map(p => ({ day: p.day, v: charts.weighted ? p.top.reps : p.maxReps })) }] });
-  const bwPts = charts.bw.filter(p => p.day >= start);
-  v['lc-bw'] = timeChart($('lc-bw'), { start, end, height: 120, minSpread: unit() === 'lb' ? 4 : 2, label: 'Bodyweight trend',
-    empty: 'Log weigh-ins in the Weight tab to compare your bodyweight here.',
-    series: [{ type: 'dots', pts: bwPts.map(p => ({ day: p.day, v: toU(p.kg) })) }, { type: 'line', pts: bwPts.map(p => ({ day: p.day, v: toU(p.trend) })) }] });
   drawHover(null);
 }
 
+// An estimate, so whole units and a tilde.
+const roughly = kg => `~${Math.round(ctx.toU(kg))} ${ctx.unit()}`;
+
 function drawHover(p) {
   if (!charts) return;
-  const { toU, wfmt } = ctx, v = charts.views, bwP = p ? nearest(charts.bw, p.day) : null;
+  const { toU, wfmt } = ctx, v = charts.views;
   if (charts.weighted) hoverAt($('lc-w'), v['lc-w'], p?.day ?? null, p && (charts.assisted || p.top.kg > 0) ? toU(p.top.kg) : null);
   hoverAt($('lc-r'), v['lc-r'], p?.day ?? null, p ? (charts.weighted ? p.top.reps : p.maxReps) : null);
-  hoverAt($('lc-bw'), v['lc-bw'], bwP && p ? bwP.day : null, bwP && p ? toU(bwP.trend) : null);
   const q = p || charts.sessions.at(-1);
   if (!q) { $('lift-readout').textContent = ''; return; }
   const b = nearest(charts.bw, q.day);
   const set = charts.weighted ? `${wfmt(q.top.kg)} × ${q.top.reps}${charts.assisted ? ' (assistance)' : ''}` : `${q.maxReps} reps`;
-  $('lift-readout').textContent = `${p ? '' : 'Latest · '}${dateShort(q.date)}: ${set}${q.best ? `, est. 1RM ${wfmt(q.best)}` : ''}${b ? ` · bodyweight ${wfmt(b.trend)}` : ''}${q.hl ? ' · record' : ''}`;
+  $('lift-readout').textContent = `${p ? '' : 'Latest · '}${dateShort(q.date)}: ${set}${q.best ? `, est. 1RM ${roughly(q.best)}` : ''}${b ? ` · body weight ${wfmt(b.trend)}` : ''}${q.hl ? ' · record' : ''}`;
 }
